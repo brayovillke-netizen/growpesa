@@ -535,7 +535,7 @@ export default function DashboardPage() {
         return mappedQueue;
       });
 
-      const rebuiltSubs: ActiveSubscription[] = [];
+            const rebuiltSubs: ActiveSubscription[] = [];
       const today = new Date().toISOString().split('T')[0];
 
       PACKAGE_TIERS.forEach(tier => {
@@ -548,9 +548,9 @@ export default function DashboardPage() {
           const end = new Date(entryDate);
           end.setDate(end.getDate() + tier.lockDays);
           const endDate = end.toISOString().split('T')[0];
-          const isExpired = today >= endDate;
 
-          if (!latestSweep) { {
+          // 🔥 THE FIX: Keep the package if it has NOT been swept, even if it is expired.
+          if (!latestSweep) {
             const calcStartDate = latestSweep ? latestSweep.date : entryDate;
             const startMs = new Date(calcStartDate).getTime();
             const todayMs = new Date(today).getTime();
