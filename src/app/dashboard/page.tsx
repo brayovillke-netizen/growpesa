@@ -995,8 +995,7 @@ export default function DashboardPage() {
     };
     
     await saveLedger([item, ...ledger], item);
-    setMessage(`Subscribed to ${tier.name}. Active for ${tier.lockDays} days.`);
-  };
+setMessage(`Subscribed to ${tier.name}. Active for ${tier.lockDays + 3} days.`);  };
 
   const handleCreateLock = async () => {
     const amt = parseFloat(lockAmountInput);
@@ -2384,8 +2383,7 @@ export default function DashboardPage() {
                         <div className="text-4xl drop-shadow-md">{tier.icon}</div>
                         <div>
                           <h3 className="font-black text-base text-white">{tier.name}</h3>
-                          <p className="text-[10px] text-slate-400 font-medium mt-0.5">Ends: {sub.endDate}</p>
-                        </div>
+<p className="text-[10px] text-slate-400 font-medium mt-0.5">Ends: {new Date(new Date(sub.endDate).getTime() + 3 * 86400000).toISOString().split('T')[0]}</p>                        </div>
                       </div>
                       <span className={`px-2.5 py-1 text-[9px] font-black uppercase tracking-wider rounded-lg border ${
                         isExpired 
@@ -2460,7 +2458,7 @@ export default function DashboardPage() {
                         <p className="text-[10px] text-slate-400 font-medium mt-0.5">
                           Entry: <strong className={hasEnough ? 'text-emerald-400' : 'text-rose-400'}>{formatMoney(tier.entry)}</strong> 
                           <span className="mx-1 text-slate-600">•</span> 
-                          {tier.lockDays} Days
+                          {tier.lockDays + 3} Days
                         </p>
                       </div>
                     </div>
