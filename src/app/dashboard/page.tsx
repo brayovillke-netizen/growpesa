@@ -550,7 +550,7 @@ export default function DashboardPage() {
           const endDate = end.toISOString().split('T')[0];
           const isExpired = today >= endDate;
 
-          if (!isExpired || (isExpired && !latestSweep)) {
+          if (!latestSweep) { {
             const calcStartDate = latestSweep ? latestSweep.date : entryDate;
             const startMs = new Date(calcStartDate).getTime();
             const todayMs = new Date(today).getTime();
