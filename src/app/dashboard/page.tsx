@@ -722,6 +722,10 @@ export default function DashboardPage() {
     if ((cleanPhone === '0700413388' || cleanPhone === '254700413388') && cleanPin === '6200') {
       const adminUser: MemberUser = { phone: cleanPhone, name: 'Brian Kegode (Admin)', role: 'admin' };
       localStorage.setItem('growpesa_auth_user', JSON.stringify(adminUser));
+      
+      // 🔥 NEW: Set the secure cookie for the middleware
+      document.cookie = "growpesa_admin_token=secure_admin_6200; path=/; max-age=86400; SameSite=Lax";
+      
       window.location.replace('/admin');
       return;
     }

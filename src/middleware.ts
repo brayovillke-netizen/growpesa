@@ -8,6 +8,16 @@ export async function middleware(request: NextRequest) {
     },
   })
 
+  // 🔥 NEW: ADMIN ROUTE SECURITY CHECK
+  if (request.nextUrl.pathname.startsWith('/admin')) {
+    const adminToken = request.cookies.get('growpesa_admin_token')?.value;
+    
+    // If they don't have the exact secure token, kick them back to the member dashboard
+    if (adminToken !== 'secure_admin_6200') {
+      return NextResponse.redirect(new URL('/dashboard', request.url));
+    }
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 

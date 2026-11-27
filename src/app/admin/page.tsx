@@ -593,6 +593,10 @@ export default function AdminPage() {
           <button
             onClick={() => {
               localStorage.removeItem('growpesa_auth_user');
+              
+              // 🔥 NEW: Destroy the secure cookie
+              document.cookie = "growpesa_admin_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+              
               window.location.replace('/dashboard');
             }}
             className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition border border-slate-700"
