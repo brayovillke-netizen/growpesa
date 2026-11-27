@@ -2557,10 +2557,10 @@ setMessage(`Subscribed to ${tier.name}. Active for ${tier.lockDays + 3} days.`);
                   const today = new Date();
                   const isMatured = today >= unlockDate;
                   
-                  const start = new Date(lock.date);
-                  const totalDays = Math.max(1, Math.floor((unlockDate.getTime() - start.getTime()) / (1000 * 3600 * 24)));
-                  const daysPassed = Math.max(0, Math.floor((today.getTime() - start.getTime()) / (1000 * 3600 * 24)));
-                  const progress = Math.min(100, (daysPassed / totalDays) * 100);
+                 const start = new Date(lock.date);
+const totalDays = Math.max(1, Math.floor((unlockDate.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+const daysPassed = Math.max(0, Math.floor((today.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+const progress = totalDays > 0 ? Math.min(100, Math.max(0, (daysPassed / totalDays) * 100)) : 0;
 
                   return (
                     <div key={lock.id} className={`p-3 rounded-xl border ${isMatured ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-slate-950 border-slate-800'}`}>
@@ -2581,9 +2581,9 @@ setMessage(`Subscribed to ${tier.name}. Active for ${tier.lockDays + 3} days.`);
                             <span>Growing...</span>
                             <span>{Math.floor(progress)}% time elapsed</span>
                           </div>
-                          <div className="w-full bg-slate-800 rounded-full h-1.5">
-                            <div className="bg-blue-500 h-1.5 rounded-full" style={{ width: `${progress}%` }}></div>
-                          </div>
+                          <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+  <div className="bg-blue-500 h-1.5 rounded-full transition-all duration-500" style={{ width: `${Math.max(2, progress)}%` }}></div>
+</div>
                         </div>
                       )}
                     </div>
