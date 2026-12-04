@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, QrCode } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { PushNotificationManager } from '@/components/PushNotificationManager'; // 🔥 ADDED IMPORT
 
 export default function OkoaPage() {
   const [isLogin, setIsLogin] = useState(false);
@@ -178,6 +179,9 @@ export default function OkoaPage() {
              <p className="text-[10px] text-slate-600 font-bold mt-2 uppercase tracking-wider">Scan to Tip</p>
           </div>
         </div>
+
+        {/* 🔥 ADDED NOTIFICATION MANAGER */}
+        <PushNotificationManager userPhone={creator.phone} />
       </div>
     );
   }

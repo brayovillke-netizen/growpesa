@@ -61,6 +61,29 @@ export async function POST(req: Request) {
           }).eq('creator_id', tip.creator_id);
         }
 
+        // 🔥 ADDED: SEND PUSH NOTIFICATION TO CREATOR
+        try {
+          const { data: creatorData } = await supabase
+            .from('okoa_creators')
+            .select('phone, full_name')
+            .eq('id', tip.creator_id)
+            .single();
+
+          if (creatorData) {
+            await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://growpesa.co.ke'}/api/push/send`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                phone: creatorData.phone,
+                title: 'New Tip Received! 💸',
+                body: `You just received a KES ${tip.amount} tip from a fan. Keep up the great work!`,
+              }),
+            });
+          }
+        } catch (pushErr) {
+          console.error('Failed to send Okoa push', pushErr);
+        }
+
         return NextResponse.json({ success: true, message: 'Okoa tip processed' });
       }
       return NextResponse.json({ success: true, message: 'Tip already processed' });
@@ -89,7 +112,7 @@ export async function POST(req: Request) {
           let currentPending = Number(wallet.pending_charges);
           let currentSub = Number(wallet.subscription_balance);
 
-          // Pay off pending debt first
+          // Pay off pending debt first (FIFO)
           if (currentPending > 0) {
             if (remainingRecharge >= currentPending) {
               remainingRecharge -= currentPending;
@@ -115,7 +138,6 @@ export async function POST(req: Request) {
     }
 
     // 🔥 ROUTER 3: GROWPESA TRANSACTIONS
-    // If it doesn't start with OKOA, it's a GrowPesa deposit or withdrawal
     if (status === 'SUCCESS' || status === 'COMPLETED' || body.success === true) {
       
       const { data: ledgerItem } = await supabase
@@ -126,17 +148,14 @@ export async function POST(req: Request) {
 
       if (ledgerItem && ledgerItem.status !== 'COMPLETED') {
         
-        // 1. Mark Ledger item as completed
         await supabase
           .from('ledger_items')
           .update({ status: 'COMPLETED' })
           .eq('id', ledgerItem.id);
 
-        // 2. If it's a deposit, add to member savings and treasury
         if (ledgerItem.type.includes('Deposit')) {
           const amt = Number(ledgerItem.amount);
           
-          // Update member balance
           const { data: member } = await supabase.from('members').select('savings_balance, total_deposited').eq('phone', ledgerItem.phone).single();
           if (member) {
             await supabase.from('members').update({
@@ -145,7 +164,6 @@ export async function POST(req: Request) {
             }).eq('phone', ledgerItem.phone);
           }
 
-          // Update Treasury
           const { data: pool } = await supabase.from('treasury_pool').select('pool_balance').eq('id', 1).single();
           if (pool) {
             await supabase.from('treasury_pool').update({
