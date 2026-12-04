@@ -4,7 +4,6 @@ import { createClient } from '@supabase/supabase-js';
 export const runtime = 'nodejs';
 
 export async function GET(req: Request) {
-  // Security Check for Vercel Cron
   const authHeader = req.headers.get('authorization');
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && process.env.NODE_ENV === 'production') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -15,7 +14,6 @@ export async function GET(req: Request) {
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // 1. Get all active members
     const { data: members, error: memberError } = await supabase
       .from('members')
       .select('phone, full_name')
@@ -26,12 +24,22 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: true, message: 'No active members found' });
     }
 
-    // 2. Determine the start of the current week (Monday 00:00:00)
+    // 🔥 THE FIX: Force Africa/Nairobi Timezone for the week calculation
     const now = new Date();
-    const dayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday
-    const diffToMonday = now.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
-    const startOfWeek = new Date(now.setDate(diffToMonday));
+    
+    // Get current date string in Nairobi (e.g., "2026-12-06")
+    const nairobiDateStr = now.toLocaleString('en-US', { timeZone: 'Africa/Nairobi' });
+    const nairobiDate = new Date(nairobiDateStr);
+    
+    const dayOfWeek = nairobiDate.getDay(); // 0 = Sunday, 1 = Monday
+    const diffToMonday = nairobiDate.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
+    
+    // Set to Monday 00:00:00
+    const startOfWeek = new Date(nairobiDate.setDate(diffToMonday));
     startOfWeek.setHours(0, 0, 0, 0);
+
+    // Convert back to UTC ISO string for Supabase querying
+    const startOfWeekUtc = startOfWeek.toISOString();
 
     // 3. Fetch all successful deposits since Monday
     const { data: deposits, error: depositError } = await supabase
@@ -39,11 +47,10 @@ export async function GET(req: Request) {
       .select('phone, amount')
       .eq('status', 'COMPLETED')
       .ilike('type', '%Deposit%')
-      .gte('created_at', startOfWeek.toISOString());
+      .gte('created_at', startOfWeekUtc);
 
     if (depositError) throw depositError;
 
-    // 4. Group deposits by phone number
     const depositTotals: Record<string, number> = {};
     (deposits || []).forEach(d => {
       if (d.phone) {
@@ -56,7 +63,6 @@ export async function GET(req: Request) {
     const protocol = host.includes('localhost') ? 'http' : 'https';
     const baseUrl = `${protocol}://${host}`;
 
-    // 5. Process messages for each member
     for (const member of members) {
       const totalSaved = depositTotals[member.phone] || 0;
       const firstName = member.full_name.split(' ')[0];
@@ -78,7 +84,6 @@ export async function GET(req: Request) {
         body = `Hey ${firstName}, just a friendly nudge! You're KES ${deficit} short of your KES 100 weekly goal. A small top-up today keeps your vault growing! 📈`;
       }
 
-      // Fire the push notification
       try {
         await fetch(`${baseUrl}/api/push/send`, {
           method: 'POST',
