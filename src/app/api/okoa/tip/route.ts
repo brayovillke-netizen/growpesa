@@ -20,7 +20,6 @@ export async function POST(req: Request) {
     if (phone.startsWith('0')) phone = '254' + phone.substring(1);
     if (phone.startsWith('+')) phone = phone.substring(1);
 
-    // 1. Find the creator
     const { data: creator, error: creatorError } = await supabase
       .from('okoa_creators')
       .select('id, full_name')
@@ -31,10 +30,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Creator not found' }, { status: 404 });
     }
 
-    // 2. Generate a unique reference
     const reference = `OKOA-TIP-${Date.now()}`;
 
-    // 3. Save the PENDING tip
     const { error: dbError } = await supabase.from('okoa_contributions').insert({
       creator_id: creator.id,
       donor_phone: phone,
@@ -46,7 +43,6 @@ export async function POST(req: Request) {
 
     if (dbError) throw new Error(`DB Error: ${dbError.message}`);
 
-    // 4. Trigger PayBridge STK Push
     const paybridgeRes = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://growpesa.co.ke'}/api/paybridge/stkpush`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
