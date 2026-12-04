@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
-import { Heart, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 export default function PublicDonorPage() {
   const params = useParams();
@@ -45,6 +45,7 @@ export default function PublicDonorPage() {
 
   const handleSendTip = async (e: React.FormEvent) => {
     e.preventDefault();
+    
     const amount = customAmount ? Number(customAmount) : selectedAmount;
     
     if (!amount || amount < 10) {
@@ -56,12 +57,55 @@ export default function PublicDonorPage() {
 
     setIsPaying(true);
     
-    // 🔥 NOTE: We will connect this to the STK Push API in the next step.
-    // For now, we simulate a successful payment.
-    setTimeout(() => {
+    try {
+      console.log("Attempting to send tip to API...");
+      
+      const res = await fetch('/api/okoa/tip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount, phone, username }),
+      });
+      
+      const data = await res.json();
+      console.log("API Response:", data);
+      
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to send tip');
+      }
+
+      // 🔥 POLLING LOGIC: Wait for the webhook to confirm payment
+      let attempts = 0;
+      const pollInterval = setInterval(async () => {
+        attempts++;
+        console.log("Polling attempt", attempts);
+
+        const { data: tip } = await supabase
+          .from('okoa_contributions')
+          .select('status')
+          .eq('reference', data.reference)
+          .single();
+
+        console.log("Tip Status in DB:", tip?.status);
+
+        if (tip?.status === 'COMPLETED') {
+          clearInterval(pollInterval);
+          setIsPaying(false);
+          setPaymentSuccess(true);
+        } else if (tip?.status === 'FAILED') {
+          clearInterval(pollInterval);
+          setIsPaying(false);
+          alert('❌ Transaction failed or cancelled on your phone.');
+        } else if (attempts > 20) { // 60 seconds timeout
+          clearInterval(pollInterval);
+          setIsPaying(false);
+          alert('⏳ Timeout. If you entered your PIN, please wait a moment.');
+        }
+      }, 3000);
+
+    } catch (err: any) {
+      alert(err.message);
       setIsPaying(false);
-      setPaymentSuccess(true);
-    }, 2500);
+    }
   };
 
   if (loading) {
