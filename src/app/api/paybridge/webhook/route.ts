@@ -38,25 +38,27 @@ export async function POST(req: Request) {
     const body = await readBody(req);
     console.log('🚨 PAYBRIDGE WEBHOOK HIT:', JSON.stringify(body));
 
+    // 🔥 FIX: Extracts from 'data.reference' which is where PayBridge puts the UUID
     const reference: string | undefined = dig(body, [
-      'reference', 'data.reference', 'TransactionReference', 'transactionReference',
-      'data.transaction.reference', 'transaction.reference', 'external_reference',
-    ]);
-    const pbRef: string | undefined = dig(body, [
-      'id', 'data.id', 'data.reference', 'checkout_id', 'data.checkout_id',
-    ]);
-    const rawStatus: string | undefined = dig(body, [
-      'status', 'data.status', 'transaction.status', 'data.transaction.status',
-      'ResultCode', 'result_code', 'state',
+      'data.reference', 'reference', 'TransactionReference', 
+      'data.transaction.reference', 'external_reference'
     ]);
     
+    // 🔥 FIX: Forces status to UPPERCASE so "failed" becomes "FAILED"
+    const rawStatus: string | undefined = dig(body, [
+      'data.status', 'status', 'transaction.status'
+    ]);
     const status = (rawStatus || '').toString().toUpperCase();
+    
     const isSuccess = status === 'SUCCESS' || status === 'COMPLETED' || status === 'SUCCESSFUL' || body.success === true;
     const isFailed = status === 'FAILED' || status === 'CANCELLED' || body.success === false;
 
-    const lookupRef = reference || pbRef || '';
+    const lookupRef = reference || '';
 
-    if (!lookupRef) return NextResponse.json({ error: 'No reference' }, { status: 400 });
+    if (!lookupRef) {
+      console.warn('⚠️ Webhook: No reference found in payload');
+      return NextResponse.json({ error: 'No reference' }, { status: 400 });
+    }
 
     // ── ROUTER 1: OKOA TIPS ──
     if (lookupRef.startsWith('OKOA-TIP-')) {
@@ -112,7 +114,6 @@ export async function POST(req: Request) {
     }
 
     // ── ROUTER 3: GROWPESA ──
-    // Search by code OR paybridge_ref
     let ledgerItem: any = null;
     
     if (lookupRef) {
