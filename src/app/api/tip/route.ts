@@ -9,13 +9,18 @@ export async function POST(req: Request) {
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { amount, phone, username } = await req.json();
+    let { amount, phone, username } = await req.json();
 
     if (!amount || !phone || !username) {
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
     }
 
-    // 1. Find the creator by username
+    // 🔥 FORMAT PHONE NUMBER TO 254...
+    phone = phone.trim();
+    if (phone.startsWith('0')) phone = '254' + phone.substring(1);
+    if (phone.startsWith('+')) phone = phone.substring(1);
+
+    // 1. Find the creator
     const { data: creator, error: creatorError } = await supabase
       .from('okoa_creators')
       .select('id, full_name')
@@ -26,10 +31,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Creator not found' }, { status: 404 });
     }
 
-    // 2. Generate a unique reference for this tip
+    // 2. Generate a unique reference
     const reference = `OKOA-TIP-${Date.now()}`;
 
-    // 3. Save the PENDING tip to the database
+    // 3. Save the PENDING tip
     const { error: dbError } = await supabase.from('okoa_contributions').insert({
       creator_id: creator.id,
       donor_phone: phone,
@@ -41,7 +46,7 @@ export async function POST(req: Request) {
 
     if (dbError) throw new Error(`DB Error: ${dbError.message}`);
 
-    // 4. Trigger the PayBridge STK Push (Reusing your existing STK logic)
+    // 4. Trigger PayBridge STK Push
     const paybridgeRes = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://growpesa.co.ke'}/api/paybridge/stkpush`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -55,9 +60,8 @@ export async function POST(req: Request) {
     const paybridgeData = await paybridgeRes.json();
 
     if (!paybridgeRes.ok || !paybridgeData.success) {
-      // If PayBridge fails, mark the tip as failed
       await supabase.from('okoa_contributions').update({ status: 'FAILED' }).eq('reference', reference);
-      throw new Error(paybridgeData.error || 'Failed to initiate STK push');
+      throw new Error(paybridgeData.error || 'PayBridge rejected the request');
     }
 
     return NextResponse.json({ success: true, reference });
