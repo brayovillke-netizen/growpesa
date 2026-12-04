@@ -24,7 +24,7 @@ export async function POST(req: Request) {
       account_id: PAYBRIDGE_ACCOUNT_ID, 
       phone_number: formattedPhone,
       amount: Number(amount),
-      channel_id: "01a1b1b0-8dd5-70c5-9be0-3cbdfc67d9fc", // Your exact channel UUID
+      channel_id: "01a1b1b0-8dd5-70c5-9be0-3cbdfc67d9fc", 
       account_number: "01103198794002", 
       reference: reference, 
       callback_url: "https://growpesa.co.ke/api/paybridge/webhook",
@@ -40,11 +40,16 @@ export async function POST(req: Request) {
     const data = await response.json();
     if (!response.ok) throw new Error(JSON.stringify(data));
 
-    // 🔥 CRITICAL: Catch PayBridge's UUID and save it to our DB
     const paybridgeReference = data.data?.reference;
 
+    // 🔥 Save the UUID to BOTH columns to guarantee the webhook finds it
     if (paybridgeReference && reference) {
-      await supabase.from('ledger_items').update({ code: paybridgeReference }).eq('code', reference);
+      await supabase.from('ledger_items')
+        .update({ 
+          code: paybridgeReference,
+          paybridge_ref: paybridgeReference 
+        })
+        .eq('code', reference);
     }
 
     return NextResponse.json({ success: true, data, finalReference: paybridgeReference || reference });
