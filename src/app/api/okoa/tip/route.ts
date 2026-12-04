@@ -15,7 +15,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
     }
 
-    // FORMAT PHONE NUMBER TO 254...
     phone = phone.trim();
     if (phone.startsWith('0')) phone = '254' + phone.substring(1);
     if (phone.startsWith('+')) phone = phone.substring(1);
@@ -60,7 +59,13 @@ export async function POST(req: Request) {
       throw new Error(paybridgeData.error || 'PayBridge rejected the request');
     }
 
-    return NextResponse.json({ success: true, reference });
+    // 🔥 CRITICAL FIX: Save PayBridge's UUID to paybridge_ref
+    const paybridgeUUID = paybridgeData.finalReference;
+    if (paybridgeUUID) {
+      await supabase.from('okoa_contributions').update({ paybridge_ref: paybridgeUUID }).eq('reference', reference);
+    }
+
+    return NextResponse.json({ success: true, reference: reference });
   } catch (error: any) {
     console.error('Okoa Tip Error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
