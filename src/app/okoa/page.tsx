@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, QrCode } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { PushNotificationManager } from '@/components/PushNotificationManager'; // 🔥 ADDED IMPORT
+import { PushNotificationManager } from '@/components/PushNotificationManager';
 
 export default function OkoaPage() {
   const [isLogin, setIsLogin] = useState(false);
@@ -110,6 +110,67 @@ export default function OkoaPage() {
     setMessage('Link copied to clipboard!');
   };
 
+  const handleRecharge = async () => {
+    const amt = window.prompt("Enter amount to recharge (e.g., 100, 500):");
+    if (!amt || isNaN(Number(amt))) return;
+    
+    setLoading(true);
+    try {
+      const res = await fetch('/api/okoa/recharge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: Number(amt), phone: creator.phone, creatorId: creator.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      alert('STK Push sent. Please enter your PIN.');
+      
+      let attempts = 0;
+      const interval = setInterval(async () => {
+        attempts++;
+        const { data: w } = await supabase.from('okoa_wallets').select('*').eq('creator_id', creator.id).single();
+        if (w) {
+          setWallet(w);
+          if (Number(w.subscription_balance) !== Number(wallet.subscription_balance) || Number(w.pending_charges) !== Number(wallet.pending_charges)) {
+            clearInterval(interval);
+            alert('Recharge successful!');
+            setLoading(false);
+          }
+        }
+        if (attempts > 20) { clearInterval(interval); setLoading(false); }
+      }, 3000);
+
+    } catch (err: any) {
+      alert(err.message);
+      setLoading(false);
+    }
+  };
+
+  const handleWithdraw = async () => {
+    if (Number(wallet.pending_charges) > 0) {
+      return alert(`You have pending fees of KES ${wallet.pending_charges}. Please recharge to clear them before withdrawing.`);
+    }
+    
+    const amt = window.prompt(`Enter amount to withdraw (Max: ${wallet.pool_balance}):`);
+    if (!amt || isNaN(Number(amt))) return;
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/okoa/withdraw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: Number(amt), creatorId: creator.id, phone: creator.phone }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      alert('Withdrawal requested! Admin will process it shortly.');
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // --- DASHBOARD VIEW ---
   if (creator && wallet) {
     return (
@@ -135,7 +196,7 @@ export default function OkoaPage() {
           <div className="bg-gradient-to-br from-indigo-500 to-purple-600 p-6 rounded-3xl shadow-xl">
             <p className="text-xs font-bold text-indigo-200 uppercase tracking-wider mb-1">Pool Balance (Withdrawable)</p>
             <h2 className="text-4xl font-black">KES {Number(wallet.pool_balance).toFixed(2)}</h2>
-            <button className="mt-4 w-full py-3 bg-white text-indigo-900 font-black rounded-xl text-sm hover:bg-indigo-50 transition">
+            <button onClick={handleWithdraw} className="mt-4 w-full py-3 bg-white text-indigo-900 font-black rounded-xl text-sm hover:bg-indigo-50 transition">
               Withdraw to M-Pesa
             </button>
           </div>
@@ -144,7 +205,7 @@ export default function OkoaPage() {
             <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
               <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Subscription</p>
               <p className="text-xl font-black text-emerald-400">KES {Number(wallet.subscription_balance).toFixed(2)}</p>
-              <button className="mt-2 w-full py-1.5 bg-emerald-500/20 text-emerald-400 font-bold rounded-lg text-xs hover:bg-emerald-500/30 transition">
+              <button onClick={handleRecharge} className="mt-2 w-full py-1.5 bg-emerald-500/20 text-emerald-400 font-bold rounded-lg text-xs hover:bg-emerald-500/30 transition">
                 Recharge
               </button>
             </div>
@@ -180,7 +241,6 @@ export default function OkoaPage() {
           </div>
         </div>
 
-        {/* 🔥 ADDED NOTIFICATION MANAGER */}
         <PushNotificationManager userPhone={creator.phone} />
       </div>
     );
