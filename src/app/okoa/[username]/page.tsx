@@ -93,7 +93,7 @@ export default function PublicDonorPage() {
         </p>
         
         <div className="mt-8 p-6 bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm">
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Want your own tips?</h3>
+          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Want your own tips?</p>
           <p className="text-sm text-slate-300 mb-4">Create your Okoa Comrade page in seconds and let your fans support you.</p>
           <a href="/okoa" className="block w-full py-3 bg-indigo-500 text-white font-black rounded-xl text-sm hover:bg-indigo-400 transition">
             Create My Link
