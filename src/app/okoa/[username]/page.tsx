@@ -26,9 +26,10 @@ export default function PublicDonorPage() {
     const fetchCreator = async () => {
       if (!username) return;
       
+      // 🔥 FIX: Added avatar_url to the select query
       const { data, error } = await supabase
         .from('okoa_creators')
-        .select('full_name, username')
+        .select('full_name, username, avatar_url')
         .eq('username', username)
         .single();
 
@@ -147,8 +148,12 @@ export default function PublicDonorPage() {
       
       {/* Header */}
       <div className="text-center mt-12 mb-8">
-        <div className="w-20 h-20 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full mx-auto flex items-center justify-center text-3xl font-black text-white shadow-xl shadow-indigo-500/20 mb-4">
-          {creator.full_name.charAt(0)}
+        <div className="w-24 h-24 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full mx-auto flex items-center justify-center text-4xl font-black text-white shadow-xl shadow-indigo-500/20 mb-4 overflow-hidden border-4 border-slate-900">
+          {creator.avatar_url ? (
+            <img src={creator.avatar_url} alt={creator.full_name} className="w-full h-full object-cover" />
+          ) : (
+            creator.full_name.charAt(0)
+          )}
         </div>
         <h1 className="text-3xl font-black text-white">Tip {firstName}</h1>
         <p className="text-sm text-slate-400 mt-2">Drop a tip to keep {firstName} creating. Instant M-Pesa transfer.</p>

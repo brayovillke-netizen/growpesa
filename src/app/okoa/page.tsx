@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X } from 'lucide-react';
+import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 
@@ -40,6 +40,9 @@ export default function OkoaPage() {
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [rechargeAmount, setRechargeAmount] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
+
+  // Avatar State
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem('okoa_creator');
@@ -125,6 +128,39 @@ export default function OkoaPage() {
     setPassword('');
   };
 
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    setIsUploading(true);
+    try {
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${creator.id}-${Date.now()}.${fileExt}`;
+      
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(fileName, file);
+
+      if (uploadError) throw uploadError;
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(fileName);
+
+      await supabase.from('okoa_creators').update({ avatar_url: publicUrl }).eq('id', creator.id);
+      
+      const updatedCreator = { ...creator, avatar_url: publicUrl };
+      setCreator(updatedCreator);
+      localStorage.setItem('okoa_creator', JSON.stringify(updatedCreator));
+      
+      alert('Profile picture updated!');
+    } catch (err: any) {
+      alert('Error uploading image: ' + err.message);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   const copyLink = () => {
     navigator.clipboard.writeText(`https://growpesa.co.ke/okoa/${creator.username}`);
     setMessage('Link copied to clipboard!');
@@ -197,7 +233,7 @@ export default function OkoaPage() {
       const res = await fetch('/api/okoa/withdraw', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: netPayout, creatorId: creator.id, phone: creator.phone }), // Send net amount to API
+        body: JSON.stringify({ amount: netPayout, creatorId: creator.id, phone: creator.phone }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -215,10 +251,33 @@ export default function OkoaPage() {
   if (creator && wallet) {
     return (
       <div className="p-6 max-w-md mx-auto space-y-6 pt-12 pb-24 relative">
+        
+        {/* HEADER WITH AVATAR */}
         <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-black">Hello, {creator.full_name.split(' ')[0]} 👋</h1>
-            <p className="text-sm text-slate-400">Your Okoa Dashboard</p>
+          <div className="flex items-center gap-3">
+            <label className="relative cursor-pointer group">
+              <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={isUploading} />
+              <div className="w-14 h-14 rounded-full bg-indigo-500/20 border-2 border-indigo-500 overflow-hidden flex items-center justify-center text-xl font-black text-indigo-400 relative">
+                {creator.avatar_url ? (
+                  <img src={creator.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                ) : (
+                  creator.full_name.charAt(0)
+                )}
+                {isUploading ? (
+                   <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                     <span className="animate-spin h-4 w-4 border-2 border-white rounded-full border-t-transparent" />
+                   </div>
+                ) : (
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                    <Camera className="w-5 h-5 text-white" />
+                  </div>
+                )}
+              </div>
+            </label>
+            <div>
+              <h1 className="text-2xl font-black">Hello, {creator.full_name.split(' ')[0]} 👋</h1>
+              <p className="text-sm text-slate-400">Your Okoa Dashboard</p>
+            </div>
           </div>
           <button onClick={handleLogout} className="p-2 bg-slate-800 rounded-lg hover:bg-slate-700 transition">
             <LogOut className="w-5 h-5 text-slate-400" />
