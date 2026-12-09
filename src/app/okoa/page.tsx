@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera, Trash2, Eye, CheckCircle2 } from 'lucide-react';
+import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera, Trash2, CheckCircle2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 
@@ -136,9 +136,9 @@ export default function OkoaPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // 🔥 Prevent 503 error by checking file size (max 2MB)
-    if (file.size > 2 * 1024 * 1024) {
-      return showToast('error', 'Image is too large. Max size is 2MB.');
+    // 🔥 Increased max size to 10MB for normal photos
+    if (file.size > 10 * 1024 * 1024) {
+      return showToast('error', 'Image is too large. Max size is 10MB.');
     }
     
     setIsUploading(true);
@@ -244,8 +244,6 @@ export default function OkoaPage() {
     const serviceFee = calculateServiceFee(amt);
     const netPayout = amt - serviceFee;
 
-    if (!window.confirm(`Gross: KES ${amt}\nService Fee: KES ${serviceFee}\nNet Payout: KES ${netPayout}\n\nProceed?`)) return;
-
     setShowWithdrawModal(false);
     setLoading(true);
     try {
@@ -280,7 +278,7 @@ export default function OkoaPage() {
           </div>
         )}
 
-        {/* HEADER */}
+        {/* HEADER WITH VISIBLE CAMERA ICON */}
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
             <button onClick={() => setShowAvatarModal(true)} className="relative group">
@@ -290,9 +288,10 @@ export default function OkoaPage() {
                 ) : (
                   creator.full_name.charAt(0)
                 )}
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
-                  <Camera className="w-5 h-5 text-white" />
-                </div>
+              </div>
+              {/* 🔥 Visible Camera Badge */}
+              <div className="absolute -bottom-1 -right-1 bg-indigo-500 text-white p-1.5 rounded-full border-2 border-slate-950 shadow-md">
+                <Camera className="w-3 h-3" />
               </div>
             </button>
             <div>
