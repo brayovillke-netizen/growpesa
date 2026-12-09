@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera } from 'lucide-react';
+import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera, Trash2, Eye, CheckCircle2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 
@@ -26,7 +26,9 @@ export default function OkoaPage() {
   const [loading, setLoading] = useState(false);
   const [creator, setCreator] = useState<any>(null);
   const [wallet, setWallet] = useState<any>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  
+  // Custom Notification State
+  const [toast, setToast] = useState<{ type: 'success' | 'error', message: string } | null>(null);
 
   // Form State
   const [fullName, setFullName] = useState('');
@@ -38,11 +40,17 @@ export default function OkoaPage() {
   // Modals State
   const [showRechargeModal, setShowRechargeModal] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [rechargeAmount, setRechargeAmount] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
 
   // Avatar State
   const [isUploading, setIsUploading] = useState(false);
+
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 4000);
+  };
 
   useEffect(() => {
     const saved = localStorage.getItem('okoa_creator');
@@ -63,14 +71,13 @@ export default function OkoaPage() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setMessage(null);
 
     const cleanUsername = username.toLowerCase().replace(/\s+/g, '');
 
     const { data: existing } = await supabase.from('okoa_creators').select('username').eq('username', cleanUsername).single();
     if (existing) {
       setLoading(false);
-      return setMessage('Username is already taken. Please choose another.');
+      return showToast('error', 'Username is already taken.');
     }
 
     const { data, error } = await supabase.from('okoa_creators').insert({
@@ -83,24 +90,21 @@ export default function OkoaPage() {
 
     if (error) {
       setLoading(false);
-      return setMessage(error.message);
+      return showToast('error', error.message);
     }
 
-    await supabase.from('okoa_wallets').insert({
-      creator_id: data.id,
-    });
+    await supabase.from('okoa_wallets').insert({ creator_id: data.id });
 
     setLoading(false);
     localStorage.setItem('okoa_creator', JSON.stringify(data));
     setCreator(data);
     fetchWallet(data.id);
-    setMessage('Account created! Your KES 10 welcome bonus is ready.');
+    showToast('success', 'Account created! Your KES 10 bonus is ready.');
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setMessage(null);
 
     const { data, error } = await supabase
       .from('okoa_creators')
@@ -112,7 +116,7 @@ export default function OkoaPage() {
     setLoading(false);
 
     if (error || !data) {
-      setMessage('Invalid phone number or password.');
+      showToast('error', 'Invalid phone number or password.');
     } else {
       localStorage.setItem('okoa_creator', JSON.stringify(data));
       setCreator(data);
@@ -131,21 +135,21 @@ export default function OkoaPage() {
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    // 🔥 Prevent 503 error by checking file size (max 2MB)
+    if (file.size > 2 * 1024 * 1024) {
+      return showToast('error', 'Image is too large. Max size is 2MB.');
+    }
     
     setIsUploading(true);
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = `${creator.id}-${Date.now()}.${fileExt}`;
       
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(fileName, file);
-
+      const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, file);
       if (uploadError) throw uploadError;
 
-      const { data: { publicUrl } } = supabase.storage
-        .from('avatars')
-        .getPublicUrl(fileName);
+      const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(fileName);
 
       await supabase.from('okoa_creators').update({ avatar_url: publicUrl }).eq('id', creator.id);
       
@@ -153,22 +157,36 @@ export default function OkoaPage() {
       setCreator(updatedCreator);
       localStorage.setItem('okoa_creator', JSON.stringify(updatedCreator));
       
-      alert('Profile picture updated!');
+      showToast('success', 'Profile picture updated!');
+      setShowAvatarModal(false);
     } catch (err: any) {
-      alert('Error uploading image: ' + err.message);
+      showToast('error', 'Upload failed: ' + err.message);
     } finally {
       setIsUploading(false);
     }
   };
 
+  const handleDeleteAvatar = async () => {
+    try {
+      await supabase.from('okoa_creators').update({ avatar_url: null }).eq('id', creator.id);
+      const updatedCreator = { ...creator, avatar_url: null };
+      setCreator(updatedCreator);
+      localStorage.setItem('okoa_creator', JSON.stringify(updatedCreator));
+      showToast('success', 'Profile picture removed.');
+      setShowAvatarModal(false);
+    } catch (err: any) {
+      showToast('error', 'Failed to delete picture.');
+    }
+  };
+
   const copyLink = () => {
     navigator.clipboard.writeText(`https://growpesa.co.ke/okoa/${creator.username}`);
-    setMessage('Link copied to clipboard!');
+    showToast('success', 'Link copied to clipboard!');
   };
 
   const executeRecharge = async () => {
     const amt = Number(rechargeAmount);
-    if (!amt || amt < 10) return alert('Minimum recharge is KES 10');
+    if (!amt || amt < 10) return showToast('error', 'Minimum recharge is KES 10');
     
     setShowRechargeModal(false);
     setLoading(true);
@@ -180,7 +198,8 @@ export default function OkoaPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      alert('STK Push sent. Please enter your PIN.');
+      
+      showToast('success', 'STK Push sent. Please enter your PIN.');
       
       let attempts = 0;
       const initialSub = Number(wallet.subscription_balance);
@@ -194,7 +213,7 @@ export default function OkoaPage() {
           setWallet(w);
           if (Number(w.subscription_balance) !== initialSub || Number(w.pending_charges) !== initialPending) {
             clearInterval(interval);
-            alert('Recharge successful!');
+            showToast('success', 'Recharge successful!');
             setLoading(false);
             setRechargeAmount('');
           }
@@ -203,23 +222,23 @@ export default function OkoaPage() {
         if (attempts > 20) { 
           clearInterval(interval); 
           setLoading(false); 
-          alert('Recharge timed out. If money was deducted, please contact support.'); 
+          showToast('error', 'Recharge timed out.'); 
         }
       }, 3000);
 
     } catch (err: any) {
-      alert(err.message);
+      showToast('error', err.message);
       setLoading(false);
     }
   };
 
   const executeWithdraw = async () => {
     const amt = Number(withdrawAmount);
-    if (!amt || amt < 1) return alert('Enter a valid amount.');
-    if (amt > Number(wallet.pool_balance)) return alert('Insufficient pool balance.');
+    if (!amt || amt < 1) return showToast('error', 'Enter a valid amount.');
+    if (amt > Number(wallet.pool_balance)) return showToast('error', 'Insufficient pool balance.');
 
     if (Number(wallet.pending_charges) > 0) {
-      return alert(`You have pending fees of KES ${wallet.pending_charges}. Please recharge to clear them before withdrawing.`);
+      return showToast('error', `You have pending fees of KES ${wallet.pending_charges}.`);
     }
     
     const serviceFee = calculateServiceFee(amt);
@@ -237,11 +256,11 @@ export default function OkoaPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      alert('Withdrawal requested! Admin will process it shortly.');
+      showToast('success', 'Withdrawal requested! Admin will process it shortly.');
       setWithdrawAmount('');
       fetchWallet(creator.id);
     } catch (err: any) {
-      alert(err.message);
+      showToast('error', err.message);
     } finally {
       setLoading(false);
     }
@@ -252,28 +271,30 @@ export default function OkoaPage() {
     return (
       <div className="p-6 max-w-md mx-auto space-y-6 pt-12 pb-24 relative">
         
-        {/* HEADER WITH AVATAR */}
+        {/* TOAST NOTIFICATION */}
+        {toast && (
+          <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-sm p-3 rounded-xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-top-4 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>
+            {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <X className="w-5 h-5 shrink-0" />}
+            <p className="text-sm font-bold flex-1">{toast.message}</p>
+            <button onClick={() => setToast(null)} className="opacity-70 hover:opacity-100"><X className="w-4 h-4" /></button>
+          </div>
+        )}
+
+        {/* HEADER */}
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
-            <label className="relative cursor-pointer group">
-              <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={isUploading} />
+            <button onClick={() => setShowAvatarModal(true)} className="relative group">
               <div className="w-14 h-14 rounded-full bg-indigo-500/20 border-2 border-indigo-500 overflow-hidden flex items-center justify-center text-xl font-black text-indigo-400 relative">
                 {creator.avatar_url ? (
                   <img src={creator.avatar_url} alt="Profile" className="w-full h-full object-cover" />
                 ) : (
                   creator.full_name.charAt(0)
                 )}
-                {isUploading ? (
-                   <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                     <span className="animate-spin h-4 w-4 border-2 border-white rounded-full border-t-transparent" />
-                   </div>
-                ) : (
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
-                    <Camera className="w-5 h-5 text-white" />
-                  </div>
-                )}
+                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                  <Camera className="w-5 h-5 text-white" />
+                </div>
               </div>
-            </label>
+            </button>
             <div>
               <h1 className="text-2xl font-black">Hello, {creator.full_name.split(' ')[0]} 👋</h1>
               <p className="text-sm text-slate-400">Your Okoa Dashboard</p>
@@ -284,21 +305,12 @@ export default function OkoaPage() {
           </button>
         </div>
 
-        {message && (
-          <div className="p-3 bg-indigo-500/20 border border-indigo-500/50 rounded-xl text-indigo-200 text-sm font-bold text-center">
-            {message}
-          </div>
-        )}
-
         {/* Balances */}
         <div className="space-y-3">
           <div className="bg-gradient-to-br from-indigo-500 to-purple-600 p-6 rounded-3xl shadow-xl">
             <p className="text-xs font-bold text-indigo-200 uppercase tracking-wider mb-1">Pool Balance (Withdrawable)</p>
             <h2 className="text-4xl font-black text-white">KES {Number(wallet.pool_balance).toFixed(2)}</h2>
-            <button 
-              onClick={() => setShowWithdrawModal(true)} 
-              className="mt-4 w-full py-3 bg-white text-indigo-900 font-black rounded-xl text-sm hover:bg-indigo-50 transition shadow-lg active:scale-95"
-            >
+            <button onClick={() => setShowWithdrawModal(true)} className="mt-4 w-full py-3 bg-white text-indigo-900 font-black rounded-xl text-sm hover:bg-indigo-50 transition shadow-lg active:scale-95">
               Withdraw to M-Pesa
             </button>
           </div>
@@ -324,19 +336,10 @@ export default function OkoaPage() {
         {/* Link & QR Code */}
         <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 text-center space-y-4">
           <h3 className="font-black text-lg text-white">Your Tipping Link</h3>
-          
           <div className="flex items-center gap-2 bg-slate-950 p-2 rounded-xl border border-slate-700">
-            <input 
-              type="text" 
-              readOnly 
-              value={`growpesa.co.ke/okoa/${creator.username}`}
-              className="w-full bg-transparent text-sm text-indigo-400 font-mono focus:outline-none pl-2"
-            />
-            <button onClick={copyLink} className="p-2 bg-slate-800 rounded-lg hover:bg-slate-700 transition">
-              <Copy className="w-4 h-4 text-white" />
-            </button>
+            <input type="text" readOnly value={`growpesa.co.ke/okoa/${creator.username}`} className="w-full bg-transparent text-sm text-indigo-400 font-mono focus:outline-none pl-2" />
+            <button onClick={copyLink} className="p-2 bg-slate-800 rounded-lg hover:bg-slate-700 transition"><Copy className="w-4 h-4 text-white" /></button>
           </div>
-          
           <div className="mt-4 flex flex-col items-center justify-center p-4 bg-white rounded-2xl w-fit mx-auto">
              <QRCodeSVG value={`https://growpesa.co.ke/okoa/${creator.username}`} size={150} />
              <p className="text-[10px] text-slate-600 font-bold mt-2 uppercase tracking-wider">Scan to Tip</p>
@@ -345,27 +348,49 @@ export default function OkoaPage() {
 
         <PushNotificationManager userPhone={creator.phone} />
 
+        {/* AVATAR MODAL */}
+        {showAvatarModal && (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
+            <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative text-center">
+              <button onClick={() => setShowAvatarModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+              <h3 className="text-lg font-black text-white mb-4">Profile Picture</h3>
+              
+              <div className="w-32 h-32 mx-auto rounded-full overflow-hidden border-4 border-slate-800 mb-6 bg-slate-950 flex items-center justify-center">
+                 {creator.avatar_url ? (
+                   <img src={creator.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
+                 ) : (
+                   <span className="text-4xl text-slate-600 font-black">{creator.full_name.charAt(0)}</span>
+                 )}
+              </div>
+
+              <div className="space-y-3">
+                <label className="w-full py-3 bg-indigo-500 text-white font-black rounded-xl text-sm hover:bg-indigo-400 transition cursor-pointer flex items-center justify-center gap-2">
+                  {isUploading ? <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" /> : <Camera className="w-4 h-4" />}
+                  {isUploading ? 'Uploading...' : creator.avatar_url ? 'Change Photo' : 'Upload Photo'}
+                  <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={isUploading} />
+                </label>
+
+                {creator.avatar_url && (
+                  <button onClick={handleDeleteAvatar} className="w-full py-3 bg-rose-500/20 text-rose-400 font-bold rounded-xl text-sm hover:bg-rose-500/30 transition flex items-center justify-center gap-2">
+                    <Trash2 className="w-4 h-4" /> Remove Photo
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* RECHARGE MODAL */}
         {showRechargeModal && (
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
             <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative">
-              <button onClick={() => setShowRechargeModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
+              <button onClick={() => setShowRechargeModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
               <h3 className="text-lg font-black text-white mb-4">Recharge Subscription</h3>
-              <p className="text-xs text-slate-400 mb-4">Enter amount to top up your subscription balance via M-Pesa.</p>
-              
+              <p className="text-xs text-slate-400 mb-4">Enter amount to top up your subscription balance.</p>
               <div className="relative mb-6">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-bold">KES</span>
-                <input
-                  type="number"
-                  value={rechargeAmount}
-                  onChange={(e) => setRechargeAmount(e.target.value)}
-                  placeholder="e.g. 100"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-14 pr-4 py-3 text-white font-black text-lg focus:outline-none focus:border-emerald-500 transition"
-                />
+                <input type="number" value={rechargeAmount} onChange={(e) => setRechargeAmount(e.target.value)} placeholder="e.g. 100" className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-14 pr-4 py-3 text-white font-black text-lg focus:outline-none focus:border-emerald-500 transition" />
               </div>
-              
               <button onClick={executeRecharge} disabled={loading || !rechargeAmount} className="w-full py-3 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm hover:bg-emerald-400 transition disabled:opacity-50">
                 {loading ? 'Processing...' : 'Confirm Recharge'}
               </button>
@@ -377,40 +402,20 @@ export default function OkoaPage() {
         {showWithdrawModal && (
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
             <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative">
-              <button onClick={() => setShowWithdrawModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
+              <button onClick={() => setShowWithdrawModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
               <h3 className="text-lg font-black text-white mb-4">Withdraw Funds</h3>
               <p className="text-xs text-slate-400 mb-4">Available: KES {Number(wallet.pool_balance).toFixed(2)}</p>
-              
               <div className="relative mb-4">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-bold">KES</span>
-                <input
-                  type="number"
-                  value={withdrawAmount}
-                  onChange={(e) => setWithdrawAmount(e.target.value)}
-                  placeholder="Enter amount"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-14 pr-4 py-3 text-white font-black text-lg focus:outline-none focus:border-indigo-500 transition"
-                />
+                <input type="number" value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} placeholder="Enter amount" className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-14 pr-4 py-3 text-white font-black text-lg focus:outline-none focus:border-indigo-500 transition" />
               </div>
-
               {withdrawAmount && Number(withdrawAmount) > 0 && (
                 <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 mb-4 space-y-1">
-                  <div className="flex justify-between text-xs text-slate-400">
-                    <span>Gross Amount</span>
-                    <span>KES {Number(withdrawAmount).toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between text-xs text-rose-400">
-                    <span>Service Fee</span>
-                    <span>- KES {calculateServiceFee(Number(withdrawAmount)).toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between text-sm font-bold text-emerald-400 pt-1 border-t border-slate-800">
-                    <span>You Receive</span>
-                    <span>KES {(Number(withdrawAmount) - calculateServiceFee(Number(withdrawAmount))).toFixed(2)}</span>
-                  </div>
+                  <div className="flex justify-between text-xs text-slate-400"><span>Gross</span><span>KES {Number(withdrawAmount).toFixed(2)}</span></div>
+                  <div className="flex justify-between text-xs text-rose-400"><span>Service Fee</span><span>- KES {calculateServiceFee(Number(withdrawAmount)).toFixed(2)}</span></div>
+                  <div className="flex justify-between text-sm font-bold text-emerald-400 pt-1 border-t border-slate-800"><span>You Receive</span><span>KES {(Number(withdrawAmount) - calculateServiceFee(Number(withdrawAmount))).toFixed(2)}</span></div>
                 </div>
               )}
-              
               <button onClick={executeWithdraw} disabled={loading || !withdrawAmount} className="w-full py-3 bg-indigo-500 text-white font-black rounded-xl text-sm hover:bg-indigo-400 transition disabled:opacity-50">
                 {loading ? 'Processing...' : 'Confirm Withdrawal'}
               </button>
@@ -425,25 +430,15 @@ export default function OkoaPage() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-sm space-y-8">
-        
         <div className="text-center">
           <div className="mx-auto w-16 h-16 bg-indigo-500/20 rounded-2xl flex items-center justify-center mb-4 border border-indigo-500/30 shadow-2xl">
             <Wallet className="w-8 h-8 text-indigo-400" />
           </div>
           <h1 className="text-3xl font-black tracking-tight">Okoa Comrade</h1>
-          <p className="text-sm text-slate-400 mt-2 font-medium">
-            Turn your audience into your income. <br/> Accept tips in seconds.
-          </p>
+          <p className="text-sm text-slate-400 mt-2 font-medium">Turn your audience into your income.</p>
         </div>
 
-        {message && (
-          <div className="p-3 bg-rose-500/20 border border-rose-500/50 rounded-xl text-rose-200 text-sm font-bold text-center">
-            {message}
-          </div>
-        )}
-
         <form onSubmit={isLogin ? handleLogin : handleRegister} className="bg-slate-900 p-6 rounded-3xl border border-slate-800 space-y-4 shadow-2xl">
-          
           {!isLogin && (
             <>
               <div>
@@ -463,17 +458,14 @@ export default function OkoaPage() {
               </div>
             </>
           )}
-
           <div>
             <label className="text-[10px] font-bold text-slate-400 uppercase">M-Pesa Phone</label>
             <input type="text" required value={phone} onChange={e => setPhone(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:border-indigo-500 focus:outline-none mt-1" placeholder="0712345678" />
           </div>
-
           <div>
             <label className="text-[10px] font-bold text-slate-400 uppercase">Password</label>
             <input type="password" required value={password} onChange={e => setPassword(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:border-indigo-500 focus:outline-none mt-1" placeholder="••••••••" />
           </div>
-
           <button type="submit" disabled={loading} className="w-full py-4 mt-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-black rounded-xl text-sm hover:opacity-90 transition shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2">
             {loading ? 'Processing...' : isLogin ? 'Log In' : 'Create My Link'}
             {!loading && <ArrowRight className="w-4 h-4" />}
@@ -481,17 +473,13 @@ export default function OkoaPage() {
         </form>
 
         <div className="text-center">
-          <button onClick={() => { setIsLogin(!isLogin); setMessage(null); }} className="text-xs text-slate-400 font-bold hover:text-white transition">
+          <button onClick={() => { setIsLogin(!isLogin); setToast(null); }} className="text-xs text-slate-400 font-bold hover:text-white transition">
             {isLogin ? "Don't have an account? Sign Up" : "Already have a link? Log In"}
           </button>
         </div>
-
         <div className="text-center pt-8 opacity-50">
-          <p className="text-[10px] flex items-center justify-center gap-1 font-bold">
-            <ShieldCheck className="w-3 h-3" /> Secured by GrowPesa
-          </p>
+          <p className="text-[10px] flex items-center justify-center gap-1 font-bold"><ShieldCheck className="w-3 h-3" /> Secured by GrowPesa</p>
         </div>
-
       </div>
     </div>
   );

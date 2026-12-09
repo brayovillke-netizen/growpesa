@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
-import { ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, ShieldCheck, CheckCircle2, X } from 'lucide-react';
 
 export default function PublicDonorPage() {
   const params = useParams();
@@ -19,6 +19,9 @@ export default function PublicDonorPage() {
   const [phone, setPhone] = useState('');
   const [isPaying, setIsPaying] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  
+  // View Photo State
+  const [showFullImage, setShowFullImage] = useState(false);
 
   const presetAmounts = [20, 50, 100, 200, 500];
 
@@ -26,7 +29,6 @@ export default function PublicDonorPage() {
     const fetchCreator = async () => {
       if (!username) return;
       
-      // 🔥 FIX: Added avatar_url to the select query
       const { data, error } = await supabase
         .from('okoa_creators')
         .select('full_name, username, avatar_url')
@@ -144,11 +146,24 @@ export default function PublicDonorPage() {
   const firstName = creator.full_name.split(' ')[0];
 
   return (
-    <div className="min-h-screen flex flex-col p-6 max-w-md mx-auto">
+    <div className="min-h-screen flex flex-col p-6 max-w-md mx-auto relative">
       
+      {/* FULL SCREEN IMAGE VIEWER */}
+      {showFullImage && creator.avatar_url && (
+        <div className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center p-4 backdrop-blur-md animate-in fade-in" onClick={() => setShowFullImage(false)}>
+          <button className="absolute top-6 right-6 p-2 bg-slate-800 text-white rounded-full hover:bg-slate-700">
+            <X className="w-6 h-6" />
+          </button>
+          <img src={creator.avatar_url} alt="Profile" className="max-w-full max-h-[80vh] rounded-2xl object-contain shadow-2xl" />
+        </div>
+      )}
+
       {/* Header */}
       <div className="text-center mt-12 mb-8">
-        <div className="w-24 h-24 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full mx-auto flex items-center justify-center text-4xl font-black text-white shadow-xl shadow-indigo-500/20 mb-4 overflow-hidden border-4 border-slate-900">
+        <div 
+          className="w-24 h-24 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full mx-auto flex items-center justify-center text-4xl font-black text-white shadow-xl shadow-indigo-500/20 mb-4 overflow-hidden border-4 border-slate-900 cursor-pointer hover:opacity-90 transition"
+          onClick={() => creator.avatar_url && setShowFullImage(true)}
+        >
           {creator.avatar_url ? (
             <img src={creator.avatar_url} alt={creator.full_name} className="w-full h-full object-cover" />
           ) : (
@@ -189,7 +204,7 @@ export default function PublicDonorPage() {
               min="1"
               value={customAmount}
               onChange={(e) => { setCustomAmount(e.target.value); setSelectedAmount(null); }}
-              placeholder="Enter custom amount (Min KES 1)"
+              placeholder="Enter custom amount"
               className="w-full bg-slate-900 border border-slate-800 rounded-2xl pl-14 pr-4 py-4 text-white font-black text-lg focus:outline-none focus:border-indigo-500 transition"
             />
           </div>
