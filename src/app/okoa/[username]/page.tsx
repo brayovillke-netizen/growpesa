@@ -48,8 +48,8 @@ export default function PublicDonorPage() {
     
     const amount = customAmount ? Number(customAmount) : selectedAmount;
     
-    if (!amount || amount < 10) {
-      return alert('Minimum tip is KES 10');
+    if (!amount || amount < 1) {
+      return alert('Minimum tip is KES 1');
     }
     if (!phone || phone.length < 10) {
       return alert('Please enter a valid M-Pesa number');
@@ -58,8 +58,6 @@ export default function PublicDonorPage() {
     setIsPaying(true);
     
     try {
-      console.log("Attempting to send tip to API...");
-      
       const res = await fetch('/api/okoa/tip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -67,25 +65,20 @@ export default function PublicDonorPage() {
       });
       
       const data = await res.json();
-      console.log("API Response:", data);
       
       if (!res.ok) {
         throw new Error(data.error || 'Failed to send tip');
       }
 
-      // 🔥 POLLING LOGIC: Wait for the webhook to confirm payment
       let attempts = 0;
       const pollInterval = setInterval(async () => {
         attempts++;
-        console.log("Polling attempt", attempts);
 
         const { data: tip } = await supabase
           .from('okoa_contributions')
           .select('status')
           .eq('reference', data.reference)
           .single();
-
-        console.log("Tip Status in DB:", tip?.status);
 
         if (tip?.status === 'COMPLETED') {
           clearInterval(pollInterval);
@@ -95,7 +88,7 @@ export default function PublicDonorPage() {
           clearInterval(pollInterval);
           setIsPaying(false);
           alert('❌ Transaction failed or cancelled on your phone.');
-        } else if (attempts > 20) { // 60 seconds timeout
+        } else if (attempts > 20) {
           clearInterval(pollInterval);
           setIsPaying(false);
           alert('⏳ Timeout. If you entered your PIN, please wait a moment.');
@@ -147,6 +140,8 @@ export default function PublicDonorPage() {
     );
   }
 
+  const firstName = creator.full_name.split(' ')[0];
+
   return (
     <div className="min-h-screen flex flex-col p-6 max-w-md mx-auto">
       
@@ -155,8 +150,8 @@ export default function PublicDonorPage() {
         <div className="w-20 h-20 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full mx-auto flex items-center justify-center text-3xl font-black text-white shadow-xl shadow-indigo-500/20 mb-4">
           {creator.full_name.charAt(0)}
         </div>
-        <h1 className="text-2xl font-black text-white">Support {creator.full_name}</h1>
-        <p className="text-sm text-slate-400 mt-1">Send a tip via M-Pesa. 100% goes to them.</p>
+        <h1 className="text-3xl font-black text-white">Tip {firstName}</h1>
+        <p className="text-sm text-slate-400 mt-2">Drop a tip to keep {firstName} creating. Instant M-Pesa transfer.</p>
       </div>
 
       {/* Form */}
@@ -186,9 +181,10 @@ export default function PublicDonorPage() {
             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-bold">KES</span>
             <input
               type="number"
+              min="1"
               value={customAmount}
               onChange={(e) => { setCustomAmount(e.target.value); setSelectedAmount(null); }}
-              placeholder="Custom Amount"
+              placeholder="Enter custom amount (Min KES 1)"
               className="w-full bg-slate-900 border border-slate-800 rounded-2xl pl-14 pr-4 py-4 text-white font-black text-lg focus:outline-none focus:border-indigo-500 transition"
             />
           </div>
@@ -211,21 +207,34 @@ export default function PublicDonorPage() {
         <button
           type="submit"
           disabled={isPaying || (!selectedAmount && !customAmount)}
-          className="w-full py-4 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-black rounded-2xl text-sm hover:opacity-90 transition shadow-xl shadow-indigo-500/30 flex items-center justify-center gap-2 disabled:opacity-50"
+          className="w-full py-4 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-black rounded-2xl text-sm shadow-xl shadow-indigo-500/30 transition-all active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2"
         >
           {isPaying ? (
             <>
               <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></span>
-              Waiting for PIN...
+              Processing... ⏳
             </>
           ) : (
-            <>Send Tip <ArrowRight className="w-4 h-4" /></>
+            <>Send Tip 🚀 <ArrowRight className="w-4 h-4" /></>
           )}
         </button>
       </form>
 
+      {/* Creator Funnel */}
+      <div className="mt-8 pt-6 border-t border-slate-800 text-center space-y-3 pb-8">
+        <p className="text-xs text-slate-400 font-medium">
+          Want to receive tips like {firstName}?
+        </p>
+        <a 
+          href="/okoa" 
+          className="inline-block px-6 py-3 bg-slate-800 hover:bg-slate-700 text-indigo-400 font-bold rounded-xl text-sm transition border border-slate-700"
+        >
+          Create your own free Okoa link →
+        </a>
+      </div>
+
       {/* Footer */}
-      <div className="text-center mt-8 pb-6 opacity-50">
+      <div className="text-center mt-2 opacity-50">
         <p className="text-[10px] flex items-center justify-center gap-1 font-bold">
           <ShieldCheck className="w-3 h-3" /> Secured by GrowPesa
         </p>

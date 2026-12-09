@@ -15,6 +15,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
     }
 
+    // 🔥 BACKEND VALIDATION: Ensure minimum tip is KES 1
+    if (Number(amount) < 1) {
+      return NextResponse.json({ error: 'Minimum tip is KES 1' }, { status: 400 });
+    }
+
     phone = phone.trim();
     if (phone.startsWith('0')) phone = '254' + phone.substring(1);
     if (phone.startsWith('+')) phone = phone.substring(1);
@@ -59,7 +64,7 @@ export async function POST(req: Request) {
       throw new Error(paybridgeData.error || 'PayBridge rejected the request');
     }
 
-    // 🔥 CRITICAL FIX: Save PayBridge's UUID to paybridge_ref
+    // Save PayBridge's UUID to paybridge_ref
     const paybridgeUUID = paybridgeData.finalReference;
     if (paybridgeUUID) {
       await supabase.from('okoa_contributions').update({ paybridge_ref: paybridgeUUID }).eq('reference', reference);
