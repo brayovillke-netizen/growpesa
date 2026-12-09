@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera, Trash2, CheckCircle2 } from 'lucide-react';
+import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera, Trash2, CheckCircle2, Activity } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 
@@ -41,6 +41,12 @@ export default function OkoaPage() {
   const [showRechargeModal, setShowRechargeModal] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [showActivityModal, setShowActivityModal] = useState(false);
+  
+  // Activity State
+  const [tips, setTips] = useState<any[]>([]);
+  const [loadingTips, setLoadingTips] = useState(false);
+
   const [rechargeAmount, setRechargeAmount] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
 
@@ -66,6 +72,24 @@ export default function OkoaPage() {
   const fetchWallet = async (creatorId: string) => {
     const { data } = await supabase.from('okoa_wallets').select('*').eq('creator_id', creatorId).single();
     if (data) setWallet(data);
+  };
+
+  const fetchTips = async () => {
+    if (!creator) return;
+    setLoadingTips(true);
+    const { data } = await supabase
+      .from('okoa_contributions')
+      .select('*')
+      .eq('creator_id', creator.id)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (data) setTips(data);
+    setLoadingTips(false);
+  };
+
+  const openActivity = () => {
+    setShowActivityModal(true);
+    fetchTips();
   };
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -136,7 +160,6 @@ export default function OkoaPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // 🔥 Increased max size to 10MB for normal photos
     if (file.size > 10 * 1024 * 1024) {
       return showToast('error', 'Image is too large. Max size is 10MB.');
     }
@@ -278,7 +301,7 @@ export default function OkoaPage() {
           </div>
         )}
 
-        {/* HEADER WITH VISIBLE CAMERA ICON */}
+        {/* HEADER */}
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
             <button onClick={() => setShowAvatarModal(true)} className="relative group">
@@ -289,7 +312,6 @@ export default function OkoaPage() {
                   creator.full_name.charAt(0)
                 )}
               </div>
-              {/* 🔥 Visible Camera Badge */}
               <div className="absolute -bottom-1 -right-1 bg-indigo-500 text-white p-1.5 rounded-full border-2 border-slate-950 shadow-md">
                 <Camera className="w-3 h-3" />
               </div>
@@ -345,7 +367,65 @@ export default function OkoaPage() {
           </div>
         </div>
 
+        {/* Activity Button */}
+        <button 
+          onClick={openActivity}
+          className="w-full py-3 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition"
+        >
+          <Activity className="w-5 h-5 text-indigo-400" />
+          View Tip Activity
+        </button>
+
         <PushNotificationManager userPhone={creator.phone} />
+
+        {/* ACTIVITY MODAL */}
+        {showActivityModal && (
+          <div className="fixed inset-0 z-50 bg-black/90 flex flex-col p-4 backdrop-blur-sm animate-in slide-in-from-bottom-4">
+            <div className="max-w-md mx-auto w-full h-full flex flex-col bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
+              <div className="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/80">
+                <h3 className="font-black text-lg text-white flex items-center gap-2">
+                  <Activity className="w-5 h-5 text-indigo-400" /> Tip Activity
+                </h3>
+                <button onClick={() => setShowActivityModal(false)} className="p-2 bg-slate-800 rounded-lg text-slate-400 hover:text-white">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {loadingTips ? (
+                  <div className="flex justify-center py-10">
+                    <span className="animate-spin rounded-full h-8 w-8 border-4 border-indigo-500 border-t-transparent"></span>
+                  </div>
+                ) : tips.length === 0 ? (
+                  <div className="text-center py-10 opacity-60">
+                    <span className="text-4xl mb-3 block">💸</span>
+                    <p className="text-sm font-bold text-white">No tips received yet.</p>
+                    <p className="text-xs text-slate-400 mt-1">Share your link to start earning!</p>
+                  </div>
+                ) : (
+                  tips.map((tip) => (
+                    <div key={tip.id} className="bg-slate-950 border border-slate-800 p-3 rounded-xl flex justify-between items-center">
+                      <div>
+                        <p className="font-bold text-white text-sm">
+                          {tip.donor_phone?.slice(0, 4)}***{tip.donor_phone?.slice(-3)}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          {new Date(tip.created_at).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-black text-emerald-400">+ KES {Number(tip.amount).toFixed(2)}</p>
+                        <p className={`text-[9px] font-bold ${tip.status === 'COMPLETED' ? 'text-emerald-500' : tip.status === 'PENDING' ? 'text-amber-500' : 'text-rose-500'}`}>
+                          {tip.status}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* AVATAR MODAL */}
         {showAvatarModal && (
