@@ -49,12 +49,6 @@ function calculateGWF(amount: number): number {
   return Math.max(Math.ceil(amount * 0.0025), 125);
 }
 
-const extractMpesaCode = (text: string) => {
-  if (!text) return null;
-  const match = text.match(/\b([A-Z0-9]{10})\b/);
-  return match ? match[1] : null;
-};
-
 export default function AdminPage() {
   const [adminUser, setAdminUser] = useState<MemberUser | null>(null);
   const [adminMode, setAdminMode] = useState<'growpesa' | 'okoa'>('growpesa');
@@ -243,8 +237,12 @@ export default function AdminPage() {
   const handleApproveOkoaWithdrawal = async (w: any) => {
     const { error: wErr } = await supabase.from('okoa_withdrawals').update({ status: 'COMPLETED' }).eq('id', w.id);
     if (wErr) return setMessage(wErr.message);
+    
     const { data: wallet } = await supabase.from('okoa_wallets').select('pool_balance').eq('creator_id', w.creator_id).single();
-    if (wallet) await supabase.from('okoa_wallets').update({ pool_balance: Number(wallet.pool_balance) - Number(w.amount) }).eq('creator_id', w.creator_id);
+    if (wallet) {
+      await supabase.from('okoa_wallets').update({ pool_balance: Math.max(0, Number(wallet.pool_balance) - Number(w.amount)) }).eq('creator_id', w.creator_id);
+    }
+    
     setMessage(`Okoa Withdrawal Approved`);
     fetchOkoaData();
   };
@@ -260,17 +258,6 @@ export default function AdminPage() {
     if (hideBalances) return 'KES ****';
     const num = Number(amount) || 0;
     return `KES ${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
-
-  const getMemberDebt = (phone: string) => {
-    let disbursed = 0, repaid = 0;
-    queue.forEach(item => {
-      if (item.phone === phone && item.status === 'COMPLETED') {
-        if (item.type.includes('Loan Request')) disbursed += (Number(item.amount) - (Number(item.amount * 0.05) + calculateGWF(Number(item.amount))));
-        if (item.type.includes('Loan Repayment')) repaid += Number(item.amount);
-      }
-    });
-    return Math.max(0, disbursed - repaid);
   };
 
   const downloadLedgerCSV = (memberPhone: string, memberName: string) => {
@@ -408,6 +395,7 @@ export default function AdminPage() {
             <div className="bg-violet-600 p-3 rounded-2xl text-white shadow-md">
               <p className="text-[10px] font-bold uppercase opacity-80">Member Savings</p>
               <p className="text-sm font-black mt-1">{formatMoney(totalMemberSavings)}</p>
+              <p className="text-[10px] opacity-80 font-bold mt-0.5">👥 {members.length} Members</p>
             </div>
             <div className="bg-slate-700 p-3 rounded-2xl text-white shadow-md">
               <p className="text-[10px] font-bold uppercase opacity-80">Total System</p>
@@ -525,18 +513,21 @@ export default function AdminPage() {
 
           {okoaTab === 'creators' && (
             <div className="space-y-2">
-              {okoaCreators.map(c => (
-                <div key={c.id} className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex justify-between items-center text-xs">
-                  <div>
-                    <p className="font-bold text-white">{c.full_name}</p>
-                    <p className="text-[10px] text-indigo-400 font-mono">/okoa/{c.username}</p>
+              {okoaCreators.map(c => {
+                const wallet = Array.isArray(c.okoa_wallets) ? c.okoa_wallets[0] : c.okoa_wallets;
+                return (
+                  <div key={c.id} className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex justify-between items-center text-xs">
+                    <div>
+                      <p className="font-bold text-white">{c.full_name}</p>
+                      <p className="text-[10px] text-indigo-400 font-mono">/okoa/{c.username}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-black text-emerald-400">{formatMoney(wallet?.pool_balance || 0)}</p>
+                      <p className="text-[9px] text-slate-500">Sub: {formatMoney(wallet?.subscription_balance || 0)}</p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="font-black text-emerald-400">{formatMoney(c.okoa_wallets?.[0]?.pool_balance || 0)}</p>
-                    <p className="text-[9px] text-slate-500">Sub: {formatMoney(c.okoa_wallets?.[0]?.subscription_balance || 0)}</p>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

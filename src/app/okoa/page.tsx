@@ -2,9 +2,24 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, QrCode } from 'lucide-react';
+import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
+
+function calculateServiceFee(amount: number): number {
+  if (amount < 50) return 0;
+  if (amount <= 100) return 3;
+  if (amount <= 500) return 25;
+  if (amount <= 1000) return 30;
+  if (amount <= 1500) return 30;
+  if (amount <= 3000) return 40;
+  if (amount <= 5000) return 45;
+  if (amount <= 10000) return 65;
+  if (amount <= 20000) return 80;
+  if (amount <= 50000) return 100;
+  if (amount <= 100000) return 125;
+  return Math.max(Math.ceil(amount * 0.0025), 125);
+}
 
 export default function OkoaPage() {
   const [isLogin, setIsLogin] = useState(false);
@@ -19,6 +34,12 @@ export default function OkoaPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+
+  // Modals State
+  const [showRechargeModal, setShowRechargeModal] = useState(false);
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [rechargeAmount, setRechargeAmount] = useState('');
+  const [withdrawAmount, setWithdrawAmount] = useState('');
 
   useEffect(() => {
     const saved = localStorage.getItem('okoa_creator');
@@ -62,7 +83,6 @@ export default function OkoaPage() {
       return setMessage(error.message);
     }
 
-    // Create wallet with KES 10 welcome bonus
     await supabase.from('okoa_wallets').insert({
       creator_id: data.id,
     });
@@ -110,34 +130,45 @@ export default function OkoaPage() {
     setMessage('Link copied to clipboard!');
   };
 
-  const handleRecharge = async () => {
-    const amt = window.prompt("Enter amount to recharge (e.g., 100, 500):");
-    if (!amt || isNaN(Number(amt))) return;
+  const executeRecharge = async () => {
+    const amt = Number(rechargeAmount);
+    if (!amt || amt < 10) return alert('Minimum recharge is KES 10');
     
+    setShowRechargeModal(false);
     setLoading(true);
     try {
       const res = await fetch('/api/okoa/recharge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: Number(amt), phone: creator.phone, creatorId: creator.id }),
+        body: JSON.stringify({ amount: amt, phone: creator.phone, creatorId: creator.id }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       alert('STK Push sent. Please enter your PIN.');
       
       let attempts = 0;
+      const initialSub = Number(wallet.subscription_balance);
+      const initialPending = Number(wallet.pending_charges);
+
       const interval = setInterval(async () => {
         attempts++;
         const { data: w } = await supabase.from('okoa_wallets').select('*').eq('creator_id', creator.id).single();
+        
         if (w) {
           setWallet(w);
-          if (Number(w.subscription_balance) !== Number(wallet.subscription_balance) || Number(w.pending_charges) !== Number(wallet.pending_charges)) {
+          if (Number(w.subscription_balance) !== initialSub || Number(w.pending_charges) !== initialPending) {
             clearInterval(interval);
             alert('Recharge successful!');
             setLoading(false);
+            setRechargeAmount('');
           }
         }
-        if (attempts > 20) { clearInterval(interval); setLoading(false); }
+        
+        if (attempts > 20) { 
+          clearInterval(interval); 
+          setLoading(false); 
+          alert('Recharge timed out. If money was deducted, please contact support.'); 
+        }
       }, 3000);
 
     } catch (err: any) {
@@ -146,24 +177,33 @@ export default function OkoaPage() {
     }
   };
 
-  const handleWithdraw = async () => {
+  const executeWithdraw = async () => {
+    const amt = Number(withdrawAmount);
+    if (!amt || amt < 1) return alert('Enter a valid amount.');
+    if (amt > Number(wallet.pool_balance)) return alert('Insufficient pool balance.');
+
     if (Number(wallet.pending_charges) > 0) {
       return alert(`You have pending fees of KES ${wallet.pending_charges}. Please recharge to clear them before withdrawing.`);
     }
     
-    const amt = window.prompt(`Enter amount to withdraw (Max: ${wallet.pool_balance}):`);
-    if (!amt || isNaN(Number(amt))) return;
+    const serviceFee = calculateServiceFee(amt);
+    const netPayout = amt - serviceFee;
 
+    if (!window.confirm(`Gross: KES ${amt}\nService Fee: KES ${serviceFee}\nNet Payout: KES ${netPayout}\n\nProceed?`)) return;
+
+    setShowWithdrawModal(false);
     setLoading(true);
     try {
       const res = await fetch('/api/okoa/withdraw', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: Number(amt), creatorId: creator.id, phone: creator.phone }),
+        body: JSON.stringify({ amount: netPayout, creatorId: creator.id, phone: creator.phone }), // Send net amount to API
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       alert('Withdrawal requested! Admin will process it shortly.');
+      setWithdrawAmount('');
+      fetchWallet(creator.id);
     } catch (err: any) {
       alert(err.message);
     } finally {
@@ -174,7 +214,7 @@ export default function OkoaPage() {
   // --- DASHBOARD VIEW ---
   if (creator && wallet) {
     return (
-      <div className="p-6 max-w-md mx-auto space-y-6 pt-12 pb-24">
+      <div className="p-6 max-w-md mx-auto space-y-6 pt-12 pb-24 relative">
         <div className="flex justify-between items-center">
           <div>
             <h1 className="text-2xl font-black">Hello, {creator.full_name.split(' ')[0]} 👋</h1>
@@ -195,8 +235,11 @@ export default function OkoaPage() {
         <div className="space-y-3">
           <div className="bg-gradient-to-br from-indigo-500 to-purple-600 p-6 rounded-3xl shadow-xl">
             <p className="text-xs font-bold text-indigo-200 uppercase tracking-wider mb-1">Pool Balance (Withdrawable)</p>
-            <h2 className="text-4xl font-black">KES {Number(wallet.pool_balance).toFixed(2)}</h2>
-            <button onClick={handleWithdraw} className="mt-4 w-full py-3 bg-white text-indigo-900 font-black rounded-xl text-sm hover:bg-indigo-50 transition">
+            <h2 className="text-4xl font-black text-white">KES {Number(wallet.pool_balance).toFixed(2)}</h2>
+            <button 
+              onClick={() => setShowWithdrawModal(true)} 
+              className="mt-4 w-full py-3 bg-white text-indigo-900 font-black rounded-xl text-sm hover:bg-indigo-50 transition shadow-lg active:scale-95"
+            >
               Withdraw to M-Pesa
             </button>
           </div>
@@ -205,7 +248,7 @@ export default function OkoaPage() {
             <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800">
               <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Subscription</p>
               <p className="text-xl font-black text-emerald-400">KES {Number(wallet.subscription_balance).toFixed(2)}</p>
-              <button onClick={handleRecharge} className="mt-2 w-full py-1.5 bg-emerald-500/20 text-emerald-400 font-bold rounded-lg text-xs hover:bg-emerald-500/30 transition">
+              <button onClick={() => setShowRechargeModal(true)} className="mt-2 w-full py-1.5 bg-emerald-500/20 text-emerald-400 font-bold rounded-lg text-xs hover:bg-emerald-500/30 transition">
                 Recharge
               </button>
             </div>
@@ -221,7 +264,7 @@ export default function OkoaPage() {
 
         {/* Link & QR Code */}
         <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 text-center space-y-4">
-          <h3 className="font-black text-lg">Your Tipping Link</h3>
+          <h3 className="font-black text-lg text-white">Your Tipping Link</h3>
           
           <div className="flex items-center gap-2 bg-slate-950 p-2 rounded-xl border border-slate-700">
             <input 
@@ -242,6 +285,79 @@ export default function OkoaPage() {
         </div>
 
         <PushNotificationManager userPhone={creator.phone} />
+
+        {/* RECHARGE MODAL */}
+        {showRechargeModal && (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
+            <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative">
+              <button onClick={() => setShowRechargeModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+              <h3 className="text-lg font-black text-white mb-4">Recharge Subscription</h3>
+              <p className="text-xs text-slate-400 mb-4">Enter amount to top up your subscription balance via M-Pesa.</p>
+              
+              <div className="relative mb-6">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-bold">KES</span>
+                <input
+                  type="number"
+                  value={rechargeAmount}
+                  onChange={(e) => setRechargeAmount(e.target.value)}
+                  placeholder="e.g. 100"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-14 pr-4 py-3 text-white font-black text-lg focus:outline-none focus:border-emerald-500 transition"
+                />
+              </div>
+              
+              <button onClick={executeRecharge} disabled={loading || !rechargeAmount} className="w-full py-3 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm hover:bg-emerald-400 transition disabled:opacity-50">
+                {loading ? 'Processing...' : 'Confirm Recharge'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* WITHDRAW MODAL */}
+        {showWithdrawModal && (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
+            <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative">
+              <button onClick={() => setShowWithdrawModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+              <h3 className="text-lg font-black text-white mb-4">Withdraw Funds</h3>
+              <p className="text-xs text-slate-400 mb-4">Available: KES {Number(wallet.pool_balance).toFixed(2)}</p>
+              
+              <div className="relative mb-4">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-bold">KES</span>
+                <input
+                  type="number"
+                  value={withdrawAmount}
+                  onChange={(e) => setWithdrawAmount(e.target.value)}
+                  placeholder="Enter amount"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-14 pr-4 py-3 text-white font-black text-lg focus:outline-none focus:border-indigo-500 transition"
+                />
+              </div>
+
+              {withdrawAmount && Number(withdrawAmount) > 0 && (
+                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 mb-4 space-y-1">
+                  <div className="flex justify-between text-xs text-slate-400">
+                    <span>Gross Amount</span>
+                    <span>KES {Number(withdrawAmount).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-rose-400">
+                    <span>Service Fee</span>
+                    <span>- KES {calculateServiceFee(Number(withdrawAmount)).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-bold text-emerald-400 pt-1 border-t border-slate-800">
+                    <span>You Receive</span>
+                    <span>KES {(Number(withdrawAmount) - calculateServiceFee(Number(withdrawAmount))).toFixed(2)}</span>
+                  </div>
+                </div>
+              )}
+              
+              <button onClick={executeWithdraw} disabled={loading || !withdrawAmount} className="w-full py-3 bg-indigo-500 text-white font-black rounded-xl text-sm hover:bg-indigo-400 transition disabled:opacity-50">
+                {loading ? 'Processing...' : 'Confirm Withdrawal'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
