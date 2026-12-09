@@ -45,6 +45,12 @@ export async function POST(req: Request) {
       throw new Error(paybridgeData.error || 'PayBridge rejected the request');
     }
 
+    // 🔥 THE FIX: Catch PayBridge's UUID and save it to paybridge_ref
+    const paybridgeUUID = paybridgeData.finalReference;
+    if (paybridgeUUID) {
+      await supabase.from('okoa_recharges').update({ paybridge_ref: paybridgeUUID }).eq('reference', reference);
+    }
+
     return NextResponse.json({ success: true, reference });
   } catch (error: any) {
     console.error('Okoa Recharge Error:', error);

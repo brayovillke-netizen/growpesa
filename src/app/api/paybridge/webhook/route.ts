@@ -54,58 +54,56 @@ export async function POST(req: Request) {
 
     if (!lookupRef) return NextResponse.json({ error: 'No reference' }, { status: 400 });
 
-    // ── ROUTER 1 & 2: OKOA TIPS & RECHARGES (Check paybridge_ref first, then reference) ──
-    if (lookupRef.startsWith('OKOA-TIP-') || lookupRef.startsWith('OKOA-SUB-') || true) {
-      // Check tips
-      let { data: tip } = await supabase.from('okoa_contributions').select('*').eq('paybridge_ref', lookupRef).maybeSingle();
-      if (!tip) { const res = await supabase.from('okoa_contributions').select('*').eq('reference', lookupRef).maybeSingle(); tip = res.data; }
-      
-      if (tip && tip.status === 'PENDING') {
-        if (isFailed) {
-          await supabase.from('okoa_contributions').update({ status: 'FAILED' }).eq('id', tip.id);
-          return NextResponse.json({ success: true, message: 'Tip failed' });
-        }
-        await supabase.from('okoa_contributions').update({ status: 'COMPLETED' }).eq('id', tip.id);
-        const { data: wallet } = await supabase.from('okoa_wallets').select('*').eq('creator_id', tip.creator_id).single();
-        if (wallet) {
-          const fee = Number(tip.amount) * 0.05;
-          let newSub = Number(wallet.subscription_balance);
-          let newPending = Number(wallet.pending_charges);
-          if (newSub >= fee) newSub -= fee;
-          else { newPending += (fee - newSub); newSub = 0; }
-          await supabase.from('okoa_wallets').update({
-            pool_balance: Number(wallet.pool_balance) + Number(tip.amount),
-            subscription_balance: newSub,
-            pending_charges: newPending,
-          }).eq('creator_id', tip.creator_id);
-        }
-        return NextResponse.json({ success: true, message: 'Okoa tip processed' });
+    // ── ROUTER 1 & 2: OKOA TIPS & RECHARGES ──
+    // Check tips by paybridge_ref OR original reference
+    let { data: tip } = await supabase.from('okoa_contributions').select('*').eq('paybridge_ref', lookupRef).maybeSingle();
+    if (!tip) { const res = await supabase.from('okoa_contributions').select('*').eq('reference', lookupRef).maybeSingle(); tip = res.data; }
+    
+    if (tip && tip.status === 'PENDING') {
+      if (isFailed) {
+        await supabase.from('okoa_contributions').update({ status: 'FAILED' }).eq('id', tip.id);
+        return NextResponse.json({ success: true, message: 'Tip failed' });
       }
+      await supabase.from('okoa_contributions').update({ status: 'COMPLETED' }).eq('id', tip.id);
+      const { data: wallet } = await supabase.from('okoa_wallets').select('*').eq('creator_id', tip.creator_id).single();
+      if (wallet) {
+        const fee = Number(tip.amount) * 0.05;
+        let newSub = Number(wallet.subscription_balance);
+        let newPending = Number(wallet.pending_charges);
+        if (newSub >= fee) newSub -= fee;
+        else { newPending += (fee - newSub); newSub = 0; }
+        await supabase.from('okoa_wallets').update({
+          pool_balance: Number(wallet.pool_balance) + Number(tip.amount),
+          subscription_balance: newSub,
+          pending_charges: newPending,
+        }).eq('creator_id', tip.creator_id);
+      }
+      return NextResponse.json({ success: true, message: 'Okoa tip processed' });
+    }
 
-      // Check recharges
-      let { data: recharge } = await supabase.from('okoa_recharges').select('*').eq('paybridge_ref', lookupRef).maybeSingle();
-      if (!recharge) { const res = await supabase.from('okoa_recharges').select('*').eq('reference', lookupRef).maybeSingle(); recharge = res.data; }
-      
-      if (recharge && recharge.status === 'PENDING') {
-        if (isFailed) {
-          await supabase.from('okoa_recharges').update({ status: 'FAILED' }).eq('id', recharge.id);
-          return NextResponse.json({ success: true, message: 'Recharge failed' });
-        }
-        await supabase.from('okoa_recharges').update({ status: 'COMPLETED' }).eq('id', recharge.id);
-        const { data: wallet } = await supabase.from('okoa_wallets').select('*').eq('creator_id', recharge.creator_id).single();
-        if (wallet) {
-          let rem = Number(recharge.amount);
-          let pend = Number(wallet.pending_charges);
-          let sub = Number(wallet.subscription_balance);
-          if (pend > 0) {
-            if (rem >= pend) { rem -= pend; pend = 0; }
-            else { pend -= rem; rem = 0; }
-          }
-          sub += rem;
-          await supabase.from('okoa_wallets').update({ pending_charges: pend, subscription_balance: sub }).eq('creator_id', recharge.creator_id);
-        }
-        return NextResponse.json({ success: true, message: 'Okoa recharge processed' });
+    // Check recharges by paybridge_ref OR original reference
+    let { data: recharge } = await supabase.from('okoa_recharges').select('*').eq('paybridge_ref', lookupRef).maybeSingle();
+    if (!recharge) { const res = await supabase.from('okoa_recharges').select('*').eq('reference', lookupRef).maybeSingle(); recharge = res.data; }
+    
+    if (recharge && recharge.status === 'PENDING') {
+      if (isFailed) {
+        await supabase.from('okoa_recharges').update({ status: 'FAILED' }).eq('id', recharge.id);
+        return NextResponse.json({ success: true, message: 'Recharge failed' });
       }
+      await supabase.from('okoa_recharges').update({ status: 'COMPLETED' }).eq('id', recharge.id);
+      const { data: wallet } = await supabase.from('okoa_wallets').select('*').eq('creator_id', recharge.creator_id).single();
+      if (wallet) {
+        let rem = Number(recharge.amount);
+        let pend = Number(wallet.pending_charges);
+        let sub = Number(wallet.subscription_balance);
+        if (pend > 0) {
+          if (rem >= pend) { rem -= pend; pend = 0; }
+          else { pend -= rem; rem = 0; }
+        }
+        sub += rem;
+        await supabase.from('okoa_wallets').update({ pending_charges: pend, subscription_balance: sub }).eq('creator_id', recharge.creator_id);
+      }
+      return NextResponse.json({ success: true, message: 'Okoa recharge processed' });
     }
 
     // ── ROUTER 3: GROWPESA ──
@@ -121,7 +119,7 @@ export async function POST(req: Request) {
     }
 
     if (!ledgerItem) {
-      console.warn('⚠️ Webhook: no ledger row matched', { lookupRef, status });
+      console.warn('⚠️ Webhook: no matching row found for', lookupRef);
       return NextResponse.json({ success: true, message: 'No matching row' });
     }
 
@@ -135,13 +133,24 @@ export async function POST(req: Request) {
 
       if (String(ledgerItem.type).includes('Deposit')) {
         const amt = Number(ledgerItem.amount);
-        const { data: member } = await supabase.from('members').select('savings_balance, total_deposited').eq('phone', ledgerItem.phone).single();
+        
+        // Handle phone matching for both 07... and 2547... formats
+        const phoneStr = String(ledgerItem.phone || '');
+        const altPhone = phoneStr.startsWith('0') ? '254' + phoneStr.substring(1) : phoneStr;
+        
+        const { data: member } = await supabase
+          .from('members')
+          .select('savings_balance, total_deposited')
+          .or(`phone.eq.${phoneStr},phone.eq.${altPhone}`)
+          .maybeSingle();
+
         if (member) {
           await supabase.from('members').update({
             savings_balance: Number(member.savings_balance) + amt,
             total_deposited: Number(member.total_deposited) + amt,
-          }).eq('phone', ledgerItem.phone);
+          }).eq('phone', member.phone || phoneStr);
         }
+        
         const { data: pool } = await supabase.from('treasury_pool').select('pool_balance').eq('id', 1).single();
         if (pool) {
           await supabase.from('treasury_pool').update({ pool_balance: Number(pool.pool_balance) + amt }).eq('id', 1);
