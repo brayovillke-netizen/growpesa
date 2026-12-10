@@ -240,48 +240,59 @@ export default function DashboardPage() {
     }
   };
 
-  const handleEnableNotifications = async () => {
+    const handleEnableNotifications = async () => {
     if (!('Notification' in window)) {
       showToast('error', 'Your browser does not support notifications.');
       return;
     }
     
+    if (Notification.permission === 'denied') {
+      showToast('error', 'Notifications are blocked. Please reset site permissions in your browser settings.');
+      return;
+    }
+
     if (Notification.permission === 'granted') {
-      setNotifGranted(true);
+      await subscribeToPush();
       return;
     }
 
     const permission = await Notification.requestPermission();
     if (permission === 'granted') {
+      await subscribeToPush();
+    } else {
+      showToast('error', 'Notification permission denied.');
+    }
+  };
+
+  const subscribeToPush = async () => {
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!)
+      });
+
+      if (user?.phone) {
+        await supabase.from('push_subscriptions').delete().eq('phone', user.phone);
+        const { error } = await supabase.from('push_subscriptions').insert({
+          phone: user.phone,
+          subscription: subscription
+        });
+        
+        if (error) {
+          console.error("Supabase Save Error:", error);
+          showToast('error', `Database Error: ${error.message}`);
+          return;
+        }
+      }
+      
       setNotifGranted(true);
       localStorage.setItem('growpesa_notif_dismissed', 'true');
-      
-      try {
-        const registration = await navigator.serviceWorker.ready;
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!)
-        });
-
-        if (user?.phone) {
-          await supabase.from('push_subscriptions').delete().eq('phone', user.phone);
-          const { error } = await supabase.from('push_subscriptions').insert({
-            phone: user.phone,
-            subscription: subscription
-          });
-          
-          if (error) {
-            console.error("Supabase Save Error:", error);
-            showToast('error', `Database Error: ${error.message}`);
-            return;
-          }
-        }
-        showToast('success', 'Push Notifications Enabled! 🚀');
-        triggerNotification('Alerts Enabled 🚀', 'You will now receive system notifications.');
-      } catch (e: any) {
-        console.error('Subscription save failed', e);
-        showToast('error', `Subscription failed: ${e.message}`);
-      }
+      showToast('success', 'Push Notifications Enabled! 🚀');
+      triggerNotification('Alerts Enabled 🚀', 'You will now receive system notifications.');
+    } catch (e: any) {
+      console.error('Subscription save failed', e);
+      showToast('error', `Subscription failed: ${e.message}`);
     }
   };
 
