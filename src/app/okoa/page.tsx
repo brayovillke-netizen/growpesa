@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera, Trash2, CheckCircle2, Activity } from 'lucide-react';
+import { Copy, Wallet, ArrowRight, ShieldCheck, LogOut, X, Camera, Trash2, CheckCircle2, Activity, Share2, Download } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 
@@ -52,6 +52,9 @@ export default function OkoaPage() {
 
   // Avatar State
   const [isUploading, setIsUploading] = useState(false);
+  
+  // QR Ref
+  const qrRef = useRef<HTMLDivElement>(null);
 
   const showToast = (type: 'success' | 'error', message: string) => {
     setToast({ type, message });
@@ -205,6 +208,53 @@ export default function OkoaPage() {
   const copyLink = () => {
     navigator.clipboard.writeText(`https://growpesa.co.ke/okoa/${creator.username}`);
     showToast('success', 'Link copied to clipboard!');
+  };
+
+  const handleShare = async () => {
+    const shareData = {
+      title: 'Support my hustle on Okoa Comrade!',
+      text: `Drop a tip via M-Pesa to keep me creating. 100% goes directly to me!`,
+      url: `https://growpesa.co.ke/okoa/${creator.username}`
+    };
+
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch (err) {
+        console.log('Error sharing', err);
+      }
+    } else {
+      navigator.clipboard.writeText(shareData.url);
+      showToast('success', 'Link copied to clipboard!');
+    }
+  };
+
+  const handleDownloadQR = () => {
+    if (!qrRef.current) return;
+    const svg = qrRef.current.querySelector('svg');
+    if (!svg) return;
+
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    
+    img.onload = () => {
+      canvas.width = img.width + 40;
+      canvas.height = img.height + 40;
+      if (ctx) {
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 20, 20);
+      }
+      const pngFile = canvas.toDataURL('image/png');
+      const downloadLink = document.createElement('a');
+      downloadLink.download = `okoa-qr-${creator.username}.png`;
+      downloadLink.href = pngFile;
+      downloadLink.click();
+    };
+    
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgData);
   };
 
   const executeRecharge = async () => {
@@ -361,9 +411,19 @@ export default function OkoaPage() {
             <input type="text" readOnly value={`growpesa.co.ke/okoa/${creator.username}`} className="w-full bg-transparent text-sm text-indigo-400 font-mono focus:outline-none pl-2" />
             <button onClick={copyLink} className="p-2 bg-slate-800 rounded-lg hover:bg-slate-700 transition"><Copy className="w-4 h-4 text-white" /></button>
           </div>
-          <div className="mt-4 flex flex-col items-center justify-center p-4 bg-white rounded-2xl w-fit mx-auto">
+          
+          <div ref={qrRef} className="mt-4 flex flex-col items-center justify-center p-4 bg-white rounded-2xl w-fit mx-auto">
              <QRCodeSVG value={`https://growpesa.co.ke/okoa/${creator.username}`} size={150} />
              <p className="text-[10px] text-slate-600 font-bold mt-2 uppercase tracking-wider">Scan to Tip</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mt-4">
+            <button onClick={handleDownloadQR} className="py-2.5 bg-slate-800 text-white font-bold rounded-xl text-xs hover:bg-slate-700 transition flex items-center justify-center gap-2">
+              <Download className="w-3.5 h-3.5" /> Save QR
+            </button>
+            <button onClick={handleShare} className="py-2.5 bg-indigo-500 text-white font-bold rounded-xl text-xs hover:bg-indigo-400 transition flex items-center justify-center gap-2">
+              <Share2 className="w-3.5 h-3.5" /> Share Link
+            </button>
           </div>
         </div>
 

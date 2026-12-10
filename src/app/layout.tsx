@@ -9,8 +9,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  userScalable: false, // Prevents zooming, making it feel like an app
-  viewportFit: "cover", // Handles notches on modern phones
+  userScalable: false,
+  viewportFit: "cover",
 };
 
 export const metadata: Metadata = {
@@ -19,8 +19,31 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent", // Makes the top bar blend with the app
+    statusBarStyle: "black-translucent",
     title: "GrowPesa",
+  },
+  // 🔥 ADDED: Open Graph for WhatsApp/Twitter Previews
+  openGraph: {
+    title: "GrowPesa Vault",
+    description: "Modern savings and micro-loan vault. Grow your wealth effortlessly.",
+    url: "https://growpesa.co.ke",
+    siteName: "GrowPesa",
+    images: [
+      {
+        url: "https://growpesa.co.ke/og-image.png", // Make sure this file is in your public folder
+        width: 1200,
+        height: 630,
+        alt: "GrowPesa Vault",
+      },
+    ],
+    locale: "en_KE",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "GrowPesa Vault",
+    description: "Modern savings and micro-loan vault. Grow your wealth effortlessly.",
+    images: ["https://growpesa.co.ke/og-image.png"],
   },
 };
 
