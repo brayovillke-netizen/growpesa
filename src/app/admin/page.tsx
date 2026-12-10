@@ -196,8 +196,8 @@ export default function AdminPage() {
         await supabase.from('members').update({ referral_paid: true }).eq('phone', item.phone);
         const { data: refData } = await supabase.from('members').select('savings_balance, referrals_rewarded_count').eq('phone', referredBy).single();
         if (refData && Number(refData.referrals_rewarded_count) < 5) {
-          await supabase.from('members').update({ savings_balance: Number(refData.savings_balance) + 5, referrals_rewarded_count: Number(refData.referrals_rewarded_count) + 1 }).eq('phone', referredBy);
-          await supabase.from('ledger_items').insert({ id: Date.now().toString(), phone: referredBy, type: 'Referral Bonus', amount: 5, date: new Date().toISOString().split('T')[0], status: 'COMPLETED', code: 'REF-' + Math.floor(1000 + Math.random() * 9000) });
+          await supabase.from('members').update({ savings_balance: Number(refData.savings_balance) + 10, referrals_rewarded_count: Number(refData.referrals_rewarded_count) + 1 }).eq('phone', referredBy);
+          await supabase.from('ledger_items').insert({ id: Date.now().toString(), phone: referredBy, type: 'Referral Bonus', amount: 10, date: new Date().toISOString().split('T')[0], status: 'COMPLETED', code: 'REF-' + Math.floor(1000 + Math.random() * 9000) });
         }
       }
 

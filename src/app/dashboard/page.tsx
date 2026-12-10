@@ -5,7 +5,7 @@ import InstallPrompt from '@/components/InstallPrompt';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 import { useBiometrics } from '@/components/BiometricLock';
 import { supabase } from '@/lib/supabase/client';
-import { Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy, Camera, Trash2 } from 'lucide-react';
+import { Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy, Camera, Trash2, CheckCircle2 } from 'lucide-react';
 
 interface LedgerItem {
   id: string;
@@ -147,6 +147,9 @@ export default function DashboardPage() {
   const [notifGranted, setNotifGranted] = useState(false);
   const [hideBalances, setHideBalances] = useState(false);
   
+  // Custom Toast State
+  const [toast, setToast] = useState<{ type: 'success' | 'error', message: string } | null>(null);
+
   const lastActivityRef = useRef(0);
   const [todayStr, setTodayStr] = useState('');
   const [daysActive, setDaysActive] = useState(0);
@@ -205,6 +208,11 @@ export default function DashboardPage() {
     }
   }, [bioEnabled]);
 
+  const showToast = (type: 'success' | 'error', msg: string) => {
+    setToast({ type, message: msg });
+    setTimeout(() => setToast(null), 4000);
+  };
+
   const notifyAdmin = async (title: string, body: string) => {
     try {
       await fetch('/api/push/send', {
@@ -234,7 +242,7 @@ export default function DashboardPage() {
 
   const handleEnableNotifications = async () => {
     if (!('Notification' in window)) {
-      alert('Your browser does not support notifications.');
+      showToast('error', 'Your browser does not support notifications.');
       return;
     }
     
@@ -264,15 +272,15 @@ export default function DashboardPage() {
           
           if (error) {
             console.error("Supabase Save Error:", error);
-            alert(`Database Error: ${error.message}\nDid you disable RLS?`);
+            showToast('error', `Database Error: ${error.message}`);
             return;
           }
         }
-        alert('Push Notifications Enabled! 🚀');
+        showToast('success', 'Push Notifications Enabled! 🚀');
         triggerNotification('Alerts Enabled 🚀', 'You will now receive system notifications.');
       } catch (e: any) {
         console.error('Subscription save failed', e);
-        alert(`Subscription failed: ${e.message}`);
+        showToast('error', `Subscription failed: ${e.message}`);
       }
     }
   };
@@ -867,17 +875,17 @@ export default function DashboardPage() {
     setAuthMode('login');
     setLoginPhone(cleanPhone);
     setAuthError(null);
-    alert('Registration successful! Please log in.');
+    showToast('success', 'Registration successful! Please log in.');
   };
 
   const handleChangePin = async () => {
     if (!user) return;
-    if (newPin.length !== 4) return alert('PIN must be 4 digits.');
+    if (newPin.length !== 4) return showToast('error', 'PIN must be 4 digits.');
 
     const { error } = await supabase.from('members').update({ pin: newPin }).eq('phone', user.phone);
-    if (error) return alert('Failed to update PIN.');
+    if (error) return showToast('error', 'Failed to update PIN.');
 
-    alert('PIN updated successfully!');
+    showToast('success', 'PIN updated successfully!');
     setNewPin('');
     setShowSettings(false);
   };
@@ -887,7 +895,7 @@ export default function DashboardPage() {
     if (!file || !user) return;
 
     if (file.size > 10 * 1024 * 1024) {
-      return alert('Image is too large. Max size is 10MB.');
+      return showToast('error', 'Image is too large. Max size is 10MB.');
     }
     
     setIsUploadingAvatar(true);
@@ -910,10 +918,10 @@ export default function DashboardPage() {
         localStorage.setItem('growpesa_auth_user', JSON.stringify(parsed));
       }
       
-      alert('Profile picture updated!');
+      showToast('success', 'Profile picture updated!');
       setShowAvatarModal(false);
     } catch (err: any) {
-      alert('Upload failed: ' + err.message);
+      showToast('error', 'Upload failed: ' + err.message);
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -930,10 +938,10 @@ export default function DashboardPage() {
         parsed.avatar_url = null;
         localStorage.setItem('growpesa_auth_user', JSON.stringify(parsed));
       }
-      alert('Profile picture removed.');
+      showToast('success', 'Profile picture removed.');
       setShowAvatarModal(false);
     } catch (err: any) {
-      alert('Failed to delete picture.');
+      showToast('error', 'Failed to delete picture.');
     }
   };
 
@@ -1877,6 +1885,14 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-slate-950 text-white p-4 max-w-md mx-auto space-y-4 font-sans pb-24 relative">
       
+      {toast && (
+        <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-sm p-3 rounded-xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-top-4 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>
+          {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <X className="w-5 h-5 shrink-0" />}
+          <p className="text-sm font-bold flex-1">{toast.message}</p>
+          <button onClick={() => setToast(null)} className="opacity-70 hover:opacity-100"><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
       {!isReviewMode && <InstallPrompt />}
 
       {/* HEADER */}
@@ -2003,7 +2019,7 @@ export default function DashboardPage() {
                       <button 
                         onClick={() => {
                           navigator.clipboard.writeText(user.referral_code || '');
-                          alert('Referral code copied!');
+                          showToast('success', 'Referral code copied!');
                         }}
                         className="p-1 bg-slate-800 hover:bg-slate-700 rounded-md transition"
                       >
@@ -2036,9 +2052,9 @@ export default function DashboardPage() {
                           if (success) {
                             localStorage.setItem('growpesa_bio_phone', user.phone);
                             setHasSavedBio(true);
-                            alert('Biometrics enabled!');
+                            showToast('success', 'Biometrics enabled!');
                           } else {
-                            alert('Failed to enable biometrics.');
+                            showToast('error', 'Failed to enable biometrics.');
                           }
                         }
                       }} 
