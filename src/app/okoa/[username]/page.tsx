@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
-import { ArrowRight, ShieldCheck, CheckCircle2, X } from 'lucide-react';
+import { ArrowRight, ShieldCheck, CheckCircle2, X, AlertCircle } from 'lucide-react';
 
 export default function PublicDonorPage() {
   const params = useParams();
@@ -22,8 +22,16 @@ export default function PublicDonorPage() {
   
   // View Photo State
   const [showFullImage, setShowFullImage] = useState(false);
+  
+  // Custom Toast State
+  const [toast, setToast] = useState<{ type: 'success' | 'error', message: string } | null>(null);
 
   const presetAmounts = [20, 50, 100, 200, 500];
+
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => setToast(null), 4000);
+  };
 
   useEffect(() => {
     const fetchCreator = async () => {
@@ -52,10 +60,10 @@ export default function PublicDonorPage() {
     const amount = customAmount ? Number(customAmount) : selectedAmount;
     
     if (!amount || amount < 1) {
-      return alert('Minimum tip is KES 1');
+      return showToast('error', 'Minimum tip is KES 1');
     }
     if (!phone || phone.length < 10) {
-      return alert('Please enter a valid M-Pesa number');
+      return showToast('error', 'Please enter a valid M-Pesa number');
     }
 
     setIsPaying(true);
@@ -90,16 +98,16 @@ export default function PublicDonorPage() {
         } else if (tip?.status === 'FAILED') {
           clearInterval(pollInterval);
           setIsPaying(false);
-          alert('❌ Transaction failed or cancelled on your phone.');
+          showToast('error', '❌ Transaction failed or cancelled on your phone.');
         } else if (attempts > 20) {
           clearInterval(pollInterval);
           setIsPaying(false);
-          alert('⏳ Timeout. If you entered your PIN, please wait a moment.');
+          showToast('error', '⏳ Timeout. If you entered your PIN, please wait a moment.');
         }
       }, 3000);
 
     } catch (err: any) {
-      alert(err.message);
+      showToast('error', err.message);
       setIsPaying(false);
     }
   };
@@ -123,20 +131,26 @@ export default function PublicDonorPage() {
     );
   }
 
+  // --- SUCCESS SCREEN ---
   if (paymentSuccess) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
-        <CheckCircle2 className="w-20 h-20 text-emerald-400 mb-4 animate-in zoom-in duration-500" />
-        <h1 className="text-2xl font-black text-white">Tip Sent Successfully!</h1>
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-slate-950">
+        <CheckCircle2 className="w-24 h-24 text-emerald-400 mb-6 animate-in zoom-in duration-500 drop-shadow-[0_0_15px_rgba(16,185,129,0.4)]" />
+        <h1 className="text-3xl font-black text-white tracking-tight">Tip Sent!</h1>
         <p className="text-slate-400 text-sm mt-2">
-          You just supported <span className="text-white font-bold">{creator.full_name}</span>.
+          You just supported <span className="text-white font-bold">{creator.full_name.split(' ')[0]}</span>. They appreciate you!
         </p>
         
-        <div className="mt-8 p-6 bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-sm">
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Want your own tips?</p>
-          <p className="text-sm text-slate-300 mb-4">Create your Okoa Comrade page in seconds and let your fans support you.</p>
-          <a href="/okoa" className="block w-full py-3 bg-indigo-500 text-white font-black rounded-xl text-sm hover:bg-indigo-400 transition">
-            Create My Link
+        <div className="mt-10 p-6 bg-gradient-to-br from-indigo-900/40 to-slate-900 border border-indigo-500/30 rounded-3xl w-full max-w-sm relative overflow-hidden shadow-2xl">
+          <div className="absolute top-0 right-0 p-4 opacity-10">
+            <span className="text-6xl">💸</span>
+          </div>
+          <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">Ready to get paid for your vibe?</p>
+          <p className="text-sm text-slate-300 mb-5 font-medium leading-tight">
+            Turn your audience into income. Create your free Okoa Comrade link in seconds and start receiving tips instantly.
+          </p>
+          <a href="/okoa" className="block w-full py-3.5 bg-indigo-500 text-white font-black rounded-xl text-sm hover:bg-indigo-400 transition shadow-lg shadow-indigo-500/30 active:scale-95">
+            Start Earning Now
           </a>
         </div>
       </div>
@@ -146,8 +160,17 @@ export default function PublicDonorPage() {
   const firstName = creator.full_name.split(' ')[0];
 
   return (
-    <div className="min-h-screen flex flex-col p-6 max-w-md mx-auto relative">
+    <div className="min-h-screen flex flex-col p-6 max-w-md mx-auto relative bg-slate-950">
       
+      {/* CUSTOM TOAST NOTIFICATION */}
+      {toast && (
+        <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-sm p-3.5 rounded-xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-top-4 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>
+          {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <AlertCircle className="w-5 h-5 shrink-0" />}
+          <p className="text-sm font-bold flex-1">{toast.message}</p>
+          <button onClick={() => setToast(null)} className="opacity-70 hover:opacity-100"><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
       {/* FULL SCREEN IMAGE VIEWER */}
       {showFullImage && creator.avatar_url && (
         <div className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center p-4 backdrop-blur-md animate-in fade-in" onClick={() => setShowFullImage(false)}>
@@ -159,7 +182,7 @@ export default function PublicDonorPage() {
       )}
 
       {/* Header */}
-      <div className="text-center mt-12 mb-8">
+      <div className="text-center mt-10 mb-8">
         <div 
           className="w-24 h-24 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full mx-auto flex items-center justify-center text-4xl font-black text-white shadow-xl shadow-indigo-500/20 mb-4 overflow-hidden border-4 border-slate-900 cursor-pointer hover:opacity-90 transition"
           onClick={() => creator.avatar_url && setShowFullImage(true)}
