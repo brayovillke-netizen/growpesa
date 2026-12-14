@@ -4,8 +4,13 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import InstallPrompt from '@/components/InstallPrompt';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 import { useBiometrics } from '@/components/BiometricLock';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { supabase } from '@/lib/supabase/client';
-import { Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy, Camera, Trash2, CheckCircle2 } from 'lucide-react';
+import {
+  Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
+  Camera, Trash2, CheckCircle2, Eye, EyeOff, ArrowLeft, Lock, Landmark,
+  TrendingUp, Gamepad2, Heart, Wallet, ChevronRight
+} from 'lucide-react';
 
 interface LedgerItem {
   id: string;
@@ -31,6 +36,7 @@ interface MemberUser {
   referrals_rewarded_count?: number;
   referral_code?: string;
   avatar_url?: string;
+  gambling_balance?: number;
 }
 
 interface PackageTier {
@@ -42,7 +48,6 @@ interface PackageTier {
   groupCut: number;
   netSweep: number;
   icon: string;
-  sizeClass: string;
   totalPayout: number;
   roi: number;
 }
@@ -66,24 +71,24 @@ interface ActiveLoan {
   interestRate: number;
   interestAmount: number;
   totalRepay: number;
-  baseRepay?: number; 
-  penaltyAmount?: number; 
+  baseRepay?: number;
+  penaltyAmount?: number;
   amountPaid: number;
   status: 'PENDING ADMIN APPROVAL' | 'DISBURSED' | 'APPROVED' | 'ACTIVE' | 'OVERDUE' | 'CLOSED' | 'REJECTED';
   dueDate: string;
-  requestedDate?: string; 
+  requestedDate?: string;
   phone?: string;
 }
 
 const ADMIN_PHONE = '0700413388';
 
 const PACKAGE_TIERS: PackageTier[] = [
-  { id: 1, name: 'Bronze', entry: 200, dailyLimit: 20, lockDays: 12, groupCut: 2, netSweep: 18, totalPayout: 240, roi: 40, icon: '🥉', sizeClass: 'text-3xl' },
-  { id: 2, name: 'Silver', entry: 500, dailyLimit: 45, lockDays: 13, groupCut: 4.5, netSweep: 40.5, totalPayout: 585, roi: 85, icon: '🥈', sizeClass: 'text-4xl' },
-  { id: 3, name: 'Gold', entry: 1000, dailyLimit: 70, lockDays: 16, groupCut: 7, netSweep: 63, totalPayout: 1120, roi: 120, icon: '🥇', sizeClass: 'text-5xl' },
-  { id: 4, name: 'Platinum', entry: 2500, dailyLimit: 150, lockDays: 18, groupCut: 15, netSweep: 135, totalPayout: 2700, roi: 200, icon: '💠', sizeClass: 'text-6xl' },
-  { id: 5, name: 'Diamond', entry: 5000, dailyLimit: 200, lockDays: 28, groupCut: 20, netSweep: 180, totalPayout: 5600, roi: 600, icon: '💎', sizeClass: 'text-7xl' },
-  { id: 6, name: 'Black Diamond', entry: 10000, dailyLimit: 700, lockDays: 15, groupCut: 70, netSweep: 630, totalPayout: 10500, roi: 500, icon: '👑', sizeClass: 'text-8xl' },
+  { id: 1, name: 'Bronze', entry: 200, dailyLimit: 20, lockDays: 12, groupCut: 2, netSweep: 18, totalPayout: 240, roi: 40, icon: '🥉' },
+  { id: 2, name: 'Silver', entry: 500, dailyLimit: 45, lockDays: 13, groupCut: 4.5, netSweep: 40.5, totalPayout: 585, roi: 85, icon: '🥈' },
+  { id: 3, name: 'Gold', entry: 1000, dailyLimit: 70, lockDays: 16, groupCut: 7, netSweep: 63, totalPayout: 1120, roi: 120, icon: '🥇' },
+  { id: 4, name: 'Platinum', entry: 2500, dailyLimit: 150, lockDays: 18, groupCut: 15, netSweep: 135, totalPayout: 2700, roi: 200, icon: '💠' },
+  { id: 5, name: 'Diamond', entry: 5000, dailyLimit: 200, lockDays: 28, groupCut: 20, netSweep: 180, totalPayout: 5600, roi: 600, icon: '💎' },
+  { id: 6, name: 'Black Diamond', entry: 10000, dailyLimit: 700, lockDays: 15, groupCut: 70, netSweep: 630, totalPayout: 10500, roi: 500, icon: '👑' },
 ];
 
 function calculateGWF(amount: number): number {
@@ -112,9 +117,7 @@ function urlBase64ToUint8Array(base64String: string) {
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
   const rawData = window.atob(base64);
   const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
   return outputArray;
 }
 
@@ -135,8 +138,6 @@ export default function DashboardPage() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [showLoginPin, setShowLoginPin] = useState(false);
-  const [showRegPin, setShowRegPin] = useState(false);
-  const [showConfirmPin, setShowConfirmPin] = useState(false);
   const [showNewPin, setShowNewPin] = useState(false);
   const [newPin, setNewPin] = useState('');
 
@@ -146,15 +147,14 @@ export default function DashboardPage() {
   const [showAllActivity, setShowAllActivity] = useState(false);
   const [notifGranted, setNotifGranted] = useState(false);
   const [hideBalances, setHideBalances] = useState(false);
-  
-  // Custom Toast State
-  const [toast, setToast] = useState<{ type: 'success' | 'error', message: string } | null>(null);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const lastActivityRef = useRef(0);
   const [todayStr, setTodayStr] = useState('');
   const [daysActive, setDaysActive] = useState(0);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'packages' | 'withdraw' | 'loans' | 'lock'>('overview');
+  const [activeView, setActiveView] = useState<'home' | 'packages' | 'vault' | 'withdraw' | 'loans' | 'okoa' | 'casino' | 'matchlab'>('home');
+
   const [mainPool, setMainPool] = useState<number>(0);
   const [activeSubscriptions, setActiveSubscriptions] = useState<ActiveSubscription[]>([]);
   const [activeLoan, setActiveLoan] = useState<ActiveLoan | null>(null);
@@ -172,11 +172,11 @@ export default function DashboardPage() {
 
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [isPushing, setIsPushing] = useState(false); 
+  const [isPushing, setIsPushing] = useState(false);
 
   const [depositAmountInput, setDepositAmountInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
-  const [withdrawAmountInput, setWithdrawAmountInput] = useState('1000');
+  const [withdrawAmountInput, setWithdrawAmountInput] = useState('');
 
   const [isDepositOpen, setIsDepositOpen] = useState(false);
 
@@ -191,27 +191,19 @@ export default function DashboardPage() {
   const [hasSavedBio, setHasSavedBio] = useState(false);
 
   const loanRef = useRef<ActiveLoan | null>(null);
-  useEffect(() => {
-    loanRef.current = activeLoan;
-  }, [activeLoan]);
-
-  useEffect(() => {
-    const bioId = localStorage.getItem('growpesa_biometric_id');
-    const bioPhone = localStorage.getItem('growpesa_bio_phone');
-    
-    if (bioId || bioPhone || bioEnabled) {
-      setHasSavedBio(true);
-    }
-
-    if ('Notification' in window && Notification.permission === 'granted') {
-      setNotifGranted(true);
-    }
-  }, [bioEnabled]);
+  useEffect(() => { loanRef.current = activeLoan; }, [activeLoan]);
 
   const showToast = (type: 'success' | 'error', msg: string) => {
     setToast({ type, message: msg });
     setTimeout(() => setToast(null), 4000);
   };
+
+  useEffect(() => {
+    const bioId = localStorage.getItem('growpesa_biometric_id');
+    const bioPhone = localStorage.getItem('growpesa_bio_phone');
+    if (bioId || bioPhone || bioEnabled) setHasSavedBio(true);
+    if ('Notification' in window && Notification.permission === 'granted') setNotifGranted(true);
+  }, [bioEnabled]);
 
   const notifyAdmin = async (title: string, body: string) => {
     try {
@@ -220,9 +212,7 @@ export default function DashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: ADMIN_PHONE, title, body }),
       });
-    } catch (err) {
-      console.error('Failed to notify admin:', err);
-    }
+    } catch {}
   };
 
   const triggerNotification = async (title: string, body: string) => {
@@ -232,66 +222,40 @@ export default function DashboardPage() {
         await fetch('/api/push/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: user.phone, title, body })
+          body: JSON.stringify({ phone: user.phone, title, body }),
         });
-      } catch (err) {
-        console.error('System notification failed', err);
-      }
+      } catch {}
     }
   };
 
-    const handleEnableNotifications = async () => {
-    if (!('Notification' in window)) {
-      showToast('error', 'Your browser does not support notifications.');
-      return;
-    }
-    
+  const handleEnableNotifications = async () => {
+    if (!('Notification' in window)) return showToast('error', 'Browser does not support notifications.');
     if (Notification.permission === 'denied') {
-      showToast('error', 'Notifications are blocked. Please reset site permissions in your browser settings.');
-      return;
+      return showToast('error', 'Notifications blocked. Reset site permissions in browser settings.');
     }
-
-    if (Notification.permission === 'granted') {
-      await subscribeToPush();
-      return;
-    }
-
     const permission = await Notification.requestPermission();
-    if (permission === 'granted') {
-      await subscribeToPush();
-    } else {
-      showToast('error', 'Notification permission denied.');
-    }
-  };
+    if (permission !== 'granted') return showToast('error', 'Permission denied.');
 
-  const subscribeToPush = async () => {
     try {
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!)
+        applicationServerKey: urlBase64ToUint8Array(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!),
       });
 
       if (user?.phone) {
         await supabase.from('push_subscriptions').delete().eq('phone', user.phone);
         const { error } = await supabase.from('push_subscriptions').insert({
           phone: user.phone,
-          subscription: subscription
+          subscription,
         });
-        
-        if (error) {
-          console.error("Supabase Save Error:", error);
-          showToast('error', `Database Error: ${error.message}`);
-          return;
-        }
+        if (error) return showToast('error', `Database Error: ${error.message}`);
       }
-      
       setNotifGranted(true);
       localStorage.setItem('growpesa_notif_dismissed', 'true');
       showToast('success', 'Push Notifications Enabled! 🚀');
       triggerNotification('Alerts Enabled 🚀', 'You will now receive system notifications.');
     } catch (e: any) {
-      console.error('Subscription save failed', e);
       showToast('error', `Subscription failed: ${e.message}`);
     }
   };
@@ -299,10 +263,7 @@ export default function DashboardPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get('ref');
-    if (ref) {
-      setRegReferral(ref);
-      setAuthMode('signup');
-    }
+    if (ref) { setRegReferral(ref); setAuthMode('signup'); }
   }, []);
 
   useEffect(() => {
@@ -310,10 +271,7 @@ export default function DashboardPage() {
     if (!saved) return;
     try {
       const parsed = JSON.parse(saved) as MemberUser;
-      if (parsed.role === 'admin') {
-        window.location.replace('/admin');
-        return;
-      }
+      if (parsed.role === 'admin') { window.location.replace('/admin'); return; }
       setUser(parsed);
       setPhoneInput(parsed.phone);
       lastActivityRef.current = Date.now();
@@ -328,92 +286,49 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (!user?.joined_at) {
-      setDaysActive(0);
-      return;
-    }
+    if (!user?.joined_at) return setDaysActive(0);
     const joinedMs = new Date(user.joined_at).getTime();
-    if (isNaN(joinedMs)) {
-      setDaysActive(0);
-      return;
-    }
-    setDaysActive(Math.max(0, Math.floor((Date.now() - joinedMs) / 86400000)));
+    setDaysActive(isNaN(joinedMs) ? 0 : Math.max(0, Math.floor((Date.now() - joinedMs) / 86400000)));
   }, [user?.joined_at]);
 
   useEffect(() => {
     if (!user) return;
-
     lastActivityRef.current = Date.now();
-
     const interval = setInterval(() => {
       if (Date.now() - lastActivityRef.current > 300000) {
-        setUser(null);
-        setLedger([]);
-        setActiveSubscriptions([]);
-        setActiveLoan(null);
-        setMainPool(0);
+        setUser(null); setLedger([]); setActiveSubscriptions([]); setActiveLoan(null); setMainPool(0);
         localStorage.removeItem('growpesa_auth_user');
-        setMessage('You have been logged out due to 5 minutes of inactivity.');
+        setMessage('Logged out due to 5 minutes inactivity.');
         setAuthMode('login');
       }
     }, 10000);
-
-    const resetActivity = () => {
-      lastActivityRef.current = Date.now();
-    };
-
-    window.addEventListener('mousemove', resetActivity);
-    window.addEventListener('touchstart', resetActivity);
-    window.addEventListener('keydown', resetActivity);
-
+    const reset = () => { lastActivityRef.current = Date.now(); };
+    window.addEventListener('mousemove', reset);
+    window.addEventListener('touchstart', reset);
+    window.addEventListener('keydown', reset);
     return () => {
       clearInterval(interval);
-      window.removeEventListener('mousemove', resetActivity);
-      window.removeEventListener('touchstart', resetActivity);
-      window.removeEventListener('keydown', resetActivity);
+      window.removeEventListener('mousemove', reset);
+      window.removeEventListener('touchstart', reset);
+      window.removeEventListener('keydown', reset);
     };
   }, [user?.phone]);
 
-  useEffect(() => {
-    if (user) setRepayPhoneInput(user.phone);
-  }, [user?.phone]);
+  useEffect(() => { if (user) setRepayPhoneInput(user.phone); }, [user?.phone]);
 
   const loadLocal = (u: MemberUser) => {
     const savedLedger = localStorage.getItem(`growpesa_ledger_${u.phone}`);
-    if (savedLedger) {
-      try { setLedger(JSON.parse(savedLedger)); } catch {}
-    }
+    if (savedLedger) { try { setLedger(JSON.parse(savedLedger)); } catch {} }
     const savedSavings = localStorage.getItem(`growpesa_savings_${u.phone}`);
     if (savedSavings) setMainPool(Number(savedSavings) || 0);
-
     const savedSubs = localStorage.getItem(`growpesa_subs_${u.phone}`);
-    if (savedSubs) {
-      try {
-        const parsed: ActiveSubscription[] = JSON.parse(savedSubs);
-        setActiveSubscriptions(parsed);
-      } catch {}
-    }
-
+    if (savedSubs) { try { setActiveSubscriptions(JSON.parse(savedSubs)); } catch {} }
     const savedLoan = localStorage.getItem(`growpesa_loan_${u.phone}`);
     if (savedLoan) {
       try {
         const parsed: ActiveLoan = JSON.parse(savedLoan);
-        if (parsed.status !== 'CLOSED' && parsed.status !== 'REJECTED') {
-          if (parsed.amountPaid >= parsed.totalRepay) {
-            localStorage.removeItem(`growpesa_loan_${u.phone}`);
-          } else {
-            if (!parsed.requestedDate && parsed.dueDate) {
-              const due = new Date(parsed.dueDate);
-              due.setDate(due.getDate() - parsed.termWeeks * 7);
-              parsed.requestedDate = due.toISOString();
-            }
-            setActiveLoan(prev => {
-              if (prev && prev.id === parsed.id && prev.amountPaid === parsed.amountPaid && prev.status === parsed.status) {
-                return prev;
-              }
-              return parsed;
-            });
-          }
+        if (parsed.status !== 'CLOSED' && parsed.status !== 'REJECTED' && parsed.amountPaid < parsed.totalRepay) {
+          setActiveLoan(parsed);
         }
       } catch {}
     }
@@ -421,9 +336,9 @@ export default function DashboardPage() {
 
   const submitToServerQueue = async (item: LedgerItem) => {
     try {
-      const { error } = await supabase.from('ledger_items').upsert({
+      await supabase.from('ledger_items').upsert({
         id: String(item.id),
-        phone: item.phone || '0700000000',
+        phone: item.phone || user?.phone || '0700000000',
         type: item.type,
         amount: Number(item.amount),
         date: item.date,
@@ -431,19 +346,14 @@ export default function DashboardPage() {
         code: item.code,
         sms_message: item.smsMessage || item.sms_message || null,
       });
-      if (error) throw error;
-    } catch (e: any) {
-      console.error('Sync error (submit):', e.message);
-    }
+    } catch (e: any) { console.error('Sync submit error:', e.message); }
   };
 
   const saveLedger = async (newLedger: LedgerItem[], syncItem?: LedgerItem) => {
     if (!user) return;
     setLedger(newLedger);
     localStorage.setItem(`growpesa_ledger_${user.phone}`, JSON.stringify(newLedger));
-    if (syncItem) {
-      await submitToServerQueue(syncItem);
-    }
+    if (syncItem) await submitToServerQueue(syncItem);
     window.dispatchEvent(new Event('growpesa_sync'));
   };
 
@@ -457,38 +367,22 @@ export default function DashboardPage() {
     localStorage.setItem(`growpesa_savings_${user.phone}`, String(rounded));
 
     try {
-      const { data, error } = await supabase.rpc('increment_member_savings', {
-        p_phone: user.phone,
-        p_delta: delta,
-      });
-
+      const { data, error } = await supabase.rpc('increment_member_savings', { p_phone: user.phone, p_delta: delta });
       if (error) {
-        console.warn('RPC failed, trying direct update:', error.message);
-        const { error: updErr } = await supabase
-          .from('members')
-          .update({ savings_balance: rounded })
-          .eq('phone', user.phone);
-
+        const { error: updErr } = await supabase.from('members').update({ savings_balance: rounded }).eq('phone', user.phone);
         if (updErr) {
-          console.error('Both RPC and direct update failed:', updErr);
           setMainPool(rounded - delta);
-          localStorage.setItem(`growpesa_savings_${user.phone}`, String(rounded - delta));
           setMessage(`Could not save balance: ${updErr.message}`);
           return false;
         }
       } else if (typeof data === 'number') {
-        const dbBal = Number(data);
-        setMainPool(dbBal);
-        localStorage.setItem(`growpesa_savings_${user.phone}`, String(dbBal));
+        setMainPool(Number(data));
+        localStorage.setItem(`growpesa_savings_${user.phone}`, String(data));
       }
-    } catch (e: any) {
-      console.error('Exception updating savings:', e);
+    } catch {
       setMainPool(rounded - delta);
-      localStorage.setItem(`growpesa_savings_${user.phone}`, String(rounded - delta));
-      setMessage(`Error saving balance: ${e?.message || 'unknown'}`);
       return false;
     }
-
     window.dispatchEvent(new Event('growpesa_sync'));
     return true;
   };
@@ -502,7 +396,6 @@ export default function DashboardPage() {
     } else {
       localStorage.removeItem(`growpesa_loan_${user.phone}`);
     }
-    window.dispatchEvent(new Event('growpesa_sync'));
   };
 
   const syncFromServer = useCallback(async (currentUser: MemberUser) => {
@@ -515,20 +408,18 @@ export default function DashboardPage() {
 
       if (memberData) {
         const savings = Number(memberData.savings_balance) || 0;
-        setMainPool(prev => prev === savings ? prev : savings);
-
-        setUser(prev => {
+        setMainPool((prev) => (prev === savings ? prev : savings));
+        setUser((prev) => {
           if (!prev) return null;
-          const updated = {
+          return {
             ...prev,
             account_status: memberData.account_status,
             loan_limit: Number(memberData.loan_limit) || 0,
             total_deposited: Number(memberData.total_deposited) || 0,
             referrals_rewarded_count: Number(memberData.referrals_rewarded_count) || 0,
             referral_code: memberData.referral_code || prev.referral_code,
-            avatar_url: memberData.avatar_url || prev.avatar_url
+            avatar_url: memberData.avatar_url || prev.avatar_url,
           };
-          return JSON.stringify(prev) === JSON.stringify(updated) ? prev : updated;
         });
       }
 
@@ -539,7 +430,6 @@ export default function DashboardPage() {
         .order('created_at', { ascending: false });
 
       const serverQueue = queueData || [];
-
       const mappedQueue = serverQueue.map((row: any) => ({
         id: String(row.id),
         phone: row.phone,
@@ -552,70 +442,49 @@ export default function DashboardPage() {
         smsMessage: row.sms_message,
       }));
 
-      setLedger(prev => {
-        if (JSON.stringify(prev) === JSON.stringify(mappedQueue)) return prev;
-        localStorage.setItem(`growpesa_ledger_${currentUser.phone}`, JSON.stringify(mappedQueue));
-        return mappedQueue;
-      });
+      setLedger(mappedQueue);
 
       const rebuiltSubs: ActiveSubscription[] = [];
       const today = new Date().toISOString().split('T')[0];
-
-      PACKAGE_TIERS.forEach(tier => {
-        const latestEntry = mappedQueue.find((i: any) => i.type.includes(`Package Entry (${tier.name})`) && i.status === 'COMPLETED');
-        
+      PACKAGE_TIERS.forEach((tier) => {
+        const latestEntry = mappedQueue.find((i) => i.type.includes(`Package Entry (${tier.name})`) && i.status === 'COMPLETED');
         if (latestEntry) {
           const entryDate = latestEntry.date;
-          const latestSweep = mappedQueue.find((i: any) => i.type.includes(`Tier Sweep (${tier.name})`) && i.status === 'COMPLETED' && i.date >= entryDate);
-          
+          const latestSweep = mappedQueue.find((i) => i.type.includes(`Tier Sweep (${tier.name})`) && i.status === 'COMPLETED' && i.date >= entryDate);
           const end = new Date(entryDate);
           end.setDate(end.getDate() + tier.lockDays + 3);
           const endDate = end.toISOString().split('T')[0];
-
           if (!latestSweep) {
-            const calcStartDate = latestSweep ? latestSweep.date : entryDate;
-            const startMs = new Date(calcStartDate).getTime();
-            const todayMs = new Date(today).getTime();
-            
-            const effectiveEndMs = Math.min(todayMs, end.getTime());
+            const startMs = new Date(entryDate).getTime();
+            const effectiveEndMs = Math.min(new Date(today).getTime(), end.getTime());
             const daysElapsed = Math.max(0, Math.floor((effectiveEndMs - startMs) / 86400000));
-            
             const balance = Math.min(daysElapsed * tier.dailyLimit, tier.totalPayout);
-
             rebuiltSubs.push({
               tierId: tier.id,
               accumulatedBalance: balance,
               startDate: entryDate,
-              endDate: endDate,
+              endDate,
               isLocked: true,
-              lastAccrualDate: today
+              lastAccrualDate: today,
             });
           }
         }
       });
-
-      setActiveSubscriptions(prev => {
-        if (JSON.stringify(prev) === JSON.stringify(rebuiltSubs)) return prev;
-        localStorage.setItem(`growpesa_subs_${currentUser.phone}`, JSON.stringify(rebuiltSubs));
-        return rebuiltSubs;
-      });
+      setActiveSubscriptions(rebuiltSubs);
 
       const currentLoan = loanRef.current;
-
       if (!currentLoan) {
-        const totalBorrowed = serverQueue.filter((i: any) => i.type.includes('Loan Request') && i.status === 'COMPLETED').reduce((sum: number, item: any) => sum + Number(item.amount), 0);
-        const totalRepaid = serverQueue.filter((i: any) => i.type.includes('Loan Repayment') && i.status === 'COMPLETED').reduce((sum: number, item: any) => sum + Number(item.amount), 0);
-
+        const totalBorrowed = serverQueue.filter((i) => i.type.includes('Loan Request') && i.status === 'COMPLETED').reduce((s, i) => s + Number(i.amount), 0);
+        const totalRepaid = serverQueue.filter((i) => i.type.includes('Loan Repayment') && i.status === 'COMPLETED').reduce((s, i) => s + Number(i.amount), 0);
         if (totalBorrowed > totalRepaid) {
-          const latestLoan = serverQueue.find((i: any) => i.type.includes('Loan Request') && i.status === 'COMPLETED');
+          const latestLoan = serverQueue.find((i) => i.type.includes('Loan Request') && i.status === 'COMPLETED');
           if (latestLoan) {
             const reqAmt = Number(latestLoan.amount);
-            const fee = Number(reqAmt * 0.05);
+            const fee = reqAmt * 0.05;
             const gwf = calculateGWF(reqAmt);
-            const baseRepay = reqAmt + Number(reqAmt * 0.10); 
+            const baseRepay = reqAmt + reqAmt * 0.10;
             const due = new Date(latestLoan.date);
             due.setDate(due.getDate() + 28);
-
             const rebuilt: ActiveLoan = {
               id: latestLoan.code,
               requestedAmount: reqAmt,
@@ -624,112 +493,52 @@ export default function DashboardPage() {
               amountSent: reqAmt - fee - gwf,
               termWeeks: 4,
               interestRate: 0.10,
-              interestAmount: Number(reqAmt * 0.10),
+              interestAmount: reqAmt * 0.10,
               totalRepay: baseRepay,
-              baseRepay: baseRepay,
+              baseRepay,
               penaltyAmount: 0,
               amountPaid: totalRepaid,
               status: 'ACTIVE',
               dueDate: due.toISOString().split('T')[0],
               requestedDate: latestLoan.created_at || latestLoan.date,
-              phone: currentUser.phone
+              phone: currentUser.phone,
             };
             setActiveLoan(rebuilt);
             loanRef.current = rebuilt;
-            localStorage.setItem(`growpesa_loan_${currentUser.phone}`, JSON.stringify(rebuilt));
           }
         }
       } else {
-        
         if (currentLoan.status === 'ACTIVE' || currentLoan.status === 'OVERDUE') {
-          const todayDateObj = new Date(new Date().toISOString().split('T')[0]);
-          const dueDateObj = new Date(currentLoan.dueDate);
-          
+          const todayDate = new Date(new Date().toISOString().split('T')[0]);
+          const dueDate = new Date(currentLoan.dueDate);
           let newPenalty = 0;
-          if (todayDateObj > dueDateObj) {
-            const daysLate = Math.floor((todayDateObj.getTime() - dueDateObj.getTime()) / (1000 * 60 * 60 * 24));
-            newPenalty = Number(currentLoan.requestedAmount * 0.005 * daysLate); 
+          if (todayDate > dueDate) {
+            const daysLate = Math.floor((todayDate.getTime() - dueDate.getTime()) / 86400000);
+            newPenalty = Number(currentLoan.requestedAmount * 0.005 * daysLate);
           }
-          
-          const baseAmount = currentLoan.baseRepay || (currentLoan.totalRepay - (currentLoan.penaltyAmount || 0));
+          const baseAmount = currentLoan.baseRepay || currentLoan.totalRepay - (currentLoan.penaltyAmount || 0);
           const newTotalRepay = baseAmount + newPenalty;
-          
-          if (newTotalRepay !== currentLoan.totalRepay || (newPenalty > 0 && currentLoan.status !== 'OVERDUE')) {
-             const updated: ActiveLoan = {
-               ...currentLoan,
-               baseRepay: baseAmount,
-               penaltyAmount: newPenalty,
-               totalRepay: newTotalRepay,
-               status: newPenalty > 0 ? 'OVERDUE' : 'ACTIVE'
-             };
-             setActiveLoan(updated);
-             loanRef.current = updated;
-             localStorage.setItem(`growpesa_loan_${currentUser.phone}`, JSON.stringify(updated));
+          if (newTotalRepay !== currentLoan.totalRepay) {
+            setActiveLoan({ ...currentLoan, baseRepay: baseAmount, penaltyAmount: newPenalty, totalRepay: newTotalRepay, status: newPenalty > 0 ? 'OVERDUE' : 'ACTIVE' });
           }
         }
-
         if (currentLoan.status === 'PENDING ADMIN APPROVAL') {
-          const loanItem = serverQueue.find((i: any) => String(i.code) === currentLoan.id);
-          if (loanItem?.status === 'COMPLETED') {
-            const updated: ActiveLoan = { ...currentLoan, status: 'ACTIVE' };
-            setActiveLoan(updated);
-            loanRef.current = updated;
-            localStorage.setItem(`growpesa_loan_${currentUser.phone}`, JSON.stringify(updated));
-          } else if (loanItem?.status === 'REJECTED') {
-            setActiveLoan(null);
-            loanRef.current = null;
-            localStorage.removeItem(`growpesa_loan_${currentUser.phone}`);
-          }
-        }
-
-        if (currentLoan.status === 'ACTIVE' || currentLoan.status === 'OVERDUE') {
-          const loanRequestedAt = currentLoan.requestedDate || new Date().toISOString();
-
-          const approvedRepayments = serverQueue.filter((i: any) => {
-            if (!i.type.includes('Loan Repayment') || i.status !== 'COMPLETED') return false;
-            const repaymentTime = i.created_at || i.date;
-            return repaymentTime >= loanRequestedAt;
-          });
-          
-          const totalRepaidForThisLoan = approvedRepayments.reduce((sum: number, item: any) => sum + Number(item.amount), 0);
-
-          if (totalRepaidForThisLoan >= currentLoan.totalRepay) {
-            setActiveLoan(null);
-            loanRef.current = null;
-            localStorage.removeItem(`growpesa_loan_${currentUser.phone}`);
-            setMessage('Congratulations! Your loan is fully repaid.');
-          } else if (currentLoan.amountPaid !== totalRepaidForThisLoan) {
-            const updated: ActiveLoan = { ...currentLoan, amountPaid: totalRepaidForThisLoan };
-            setActiveLoan(updated);
-            loanRef.current = updated;
-            localStorage.setItem(`growpesa_loan_${currentUser.phone}`, JSON.stringify(updated));
-          }
+          const loanItem = serverQueue.find((i) => String(i.code) === currentLoan.id);
+          if (loanItem?.status === 'COMPLETED') setActiveLoan({ ...currentLoan, status: 'ACTIVE' });
+          else if (loanItem?.status === 'REJECTED') setActiveLoan(null);
         }
       }
     } catch (err: any) {
-      console.error('Sync error (poll):', err.message);
+      console.error('Sync error:', err.message);
     }
   }, []);
 
   useEffect(() => {
     if (!user) return;
-
     loadLocal(user);
     syncFromServer(user);
-
-    const handleStorage = () => loadLocal(user);
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener('growpesa_sync', handleStorage);
-
-    const interval = setInterval(() => {
-      syncFromServer(user);
-    }, 5000);
-
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener('growpesa_sync', handleStorage);
-    };
+    const interval = setInterval(() => syncFromServer(user), 5000);
+    return () => clearInterval(interval);
   }, [user?.phone, syncFromServer]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -737,16 +546,12 @@ export default function DashboardPage() {
     setAuthError(null);
     const cleanPhone = loginPhone.trim();
     const cleanPin = loginPin.trim();
-
     if (cleanPhone.length < 10) return setAuthError('Enter a valid 10-digit phone.');
     if (cleanPin.length < 4) return setAuthError('Enter your 4-digit PIN.');
 
     if ((cleanPhone === '0700413388' || cleanPhone === '254700413388') && cleanPin === '6200') {
-      const adminUser: MemberUser = { phone: cleanPhone, name: 'Brian Kegode (Admin)', role: 'admin' };
-      localStorage.setItem('growpesa_auth_user', JSON.stringify(adminUser));
-      
-      document.cookie = "growpesa_admin_token=secure_admin_6200; path=/; max-age=86400; SameSite=Lax";
-      
+      localStorage.setItem('growpesa_auth_user', JSON.stringify({ phone: cleanPhone, name: 'Brian Kegode (Admin)', role: 'admin' }));
+      document.cookie = 'growpesa_admin_token=secure_admin_6200; path=/; max-age=86400; SameSite=Lax';
       window.location.replace('/admin');
       return;
     }
@@ -754,7 +559,6 @@ export default function DashboardPage() {
     setLoading(true);
     const { data, error } = await supabase.from('members').select('*').eq('phone', cleanPhone).single();
     setLoading(false);
-
     if (error || !data) return setAuthError('Member not found. Please sign up.');
     if (data.pin !== cleanPin) return setAuthError('Incorrect PIN.');
 
@@ -776,14 +580,7 @@ export default function DashboardPage() {
       referral_code: refCode,
       avatar_url: data.avatar_url,
     };
-
     localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
-
-    setLedger([]);
-    setActiveSubscriptions([]);
-    setActiveLoan(null);
-    setMainPool(0);
-
     setUser(loggedInUser);
     setPhoneInput(loggedInUser.phone);
     lastActivityRef.current = Date.now();
@@ -791,48 +588,20 @@ export default function DashboardPage() {
 
   const handleBiometricLogin = async () => {
     setLoading(true);
-    setAuthError(null);
     const savedPhone = await loginWithBiometrics();
-    
-    if (!savedPhone) {
-      setLoading(false);
-      return setAuthError('Biometric authentication failed. Please use your PIN.');
-    }
-
+    if (!savedPhone) { setLoading(false); return setAuthError('Biometric login failed.'); }
     const { data, error } = await supabase.from('members').select('*').eq('phone', savedPhone).single();
     setLoading(false);
-
-    if (error || !data) return setAuthError('Member not found. Please log in with PIN.');
-
-    let refCode = data.referral_code;
-    if (!refCode) {
-      refCode = generateReferralCode(data.full_name);
-      await supabase.from('members').update({ referral_code: refCode }).eq('phone', data.phone);
-    }
-
+    if (error || !data) return setAuthError('Member not found.');
     const loggedInUser: MemberUser = {
-      phone: data.phone,
-      name: data.full_name,
-      role: data.role,
-      joined_at: data.created_at,
-      account_status: data.account_status || 'active',
-      loan_limit: Number(data.loan_limit) || 0,
-      total_deposited: Number(data.total_deposited) || 0,
-      referrals_rewarded_count: Number(data.referrals_rewarded_count) || 0,
-      referral_code: refCode,
-      avatar_url: data.avatar_url,
+      phone: data.phone, name: data.full_name, role: data.role, joined_at: data.created_at,
+      account_status: data.account_status || 'active', loan_limit: Number(data.loan_limit) || 0,
+      total_deposited: Number(data.total_deposited) || 0, referrals_rewarded_count: Number(data.referrals_rewarded_count) || 0,
+      referral_code: data.referral_code, avatar_url: data.avatar_url,
     };
-
     localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
-
-    setLedger([]);
-    setActiveSubscriptions([]);
-    setActiveLoan(null);
-    setMainPool(0);
-
     setUser(loggedInUser);
     setPhoneInput(loggedInUser.phone);
-    lastActivityRef.current = Date.now();
   };
 
   const handleSignUp = async (e: React.FormEvent) => {
@@ -840,95 +609,59 @@ export default function DashboardPage() {
     setAuthError(null);
     const cleanPhone = regPhone.trim();
     const cleanReferral = regReferral.trim();
-
     if (!regName.trim()) return setAuthError('Enter your full name.');
     if (cleanPhone.length < 10) return setAuthError('Enter a valid 10-digit phone.');
     if (regPin.length !== 4) return setAuthError('PIN must be 4 digits.');
     if (regPin !== regConfirmPin) return setAuthError('PINs do not match.');
-    if (!regIsAdult) return setAuthError('You must confirm you are above 18.');
+    if (!regIsAdult) return setAuthError('Confirm you are above 18.');
 
     setLoading(true);
     const { data: existing } = await supabase.from('members').select('phone').eq('phone', cleanPhone).single();
-    if (existing) {
-      setLoading(false);
-      return setAuthError('Phone number already registered. Please log in.');
-    }
+    if (existing) { setLoading(false); return setAuthError('Phone already registered.'); }
 
     let referredBy = null;
     if (cleanReferral) {
       const { data: refData } = await supabase.from('members').select('phone').eq('referral_code', cleanReferral).single();
-      if (!refData) {
-        setLoading(false);
-        return setAuthError('Invalid referral code.');
-      }
+      if (!refData) { setLoading(false); return setAuthError('Invalid referral code.'); }
       referredBy = refData.phone;
     }
 
     const newRefCode = generateReferralCode(regName);
-
     const { error } = await supabase.from('members').insert({
-      phone: cleanPhone,
-      full_name: regName.trim(),
-      pin: regPin,
-      role: 'member',
-      savings_balance: 0,
-      loan_limit: 0,
-      total_deposited: 0,
-      account_status: 'active',
-      referred_by: referredBy,
-      referrals_rewarded_count: 0,
-      referral_code: newRefCode
+      phone: cleanPhone, full_name: regName.trim(), pin: regPin, role: 'member',
+      savings_balance: 0, loan_limit: 0, total_deposited: 0, account_status: 'active',
+      referred_by: referredBy, referrals_rewarded_count: 0, referral_code: newRefCode,
     });
-
     setLoading(false);
     if (error) return setAuthError(error.message);
-
-    setAuthMode('login');
-    setLoginPhone(cleanPhone);
-    setAuthError(null);
+    setAuthMode('login'); setLoginPhone(cleanPhone);
     showToast('success', 'Registration successful! Please log in.');
   };
 
   const handleChangePin = async () => {
     if (!user) return;
     if (newPin.length !== 4) return showToast('error', 'PIN must be 4 digits.');
-
     const { error } = await supabase.from('members').update({ pin: newPin }).eq('phone', user.phone);
     if (error) return showToast('error', 'Failed to update PIN.');
-
-    showToast('success', 'PIN updated successfully!');
-    setNewPin('');
-    setShowSettings(false);
+    showToast('success', 'PIN updated!');
+    setNewPin(''); setShowSettings(false);
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !user) return;
-
-    if (file.size > 10 * 1024 * 1024) {
-      return showToast('error', 'Image is too large. Max size is 10MB.');
-    }
-    
+    if (file.size > 10 * 1024 * 1024) return showToast('error', 'Max size 10MB.');
     setIsUploadingAvatar(true);
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = user.phone + '-' + Date.now() + '.' + fileExt;
-      
-      const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, file);
-      if (uploadError) throw uploadError;
-
+      const { error: upErr } = await supabase.storage.from('avatars').upload(fileName, file);
+      if (upErr) throw upErr;
       const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(fileName);
-
       await supabase.from('members').update({ avatar_url: publicUrl }).eq('phone', user.phone);
-      
-      setUser({ ...user, avatar_url: publicUrl } as any);
-      const savedUser = localStorage.getItem('growpesa_auth_user');
-      if (savedUser) {
-        const parsed = JSON.parse(savedUser);
-        parsed.avatar_url = publicUrl;
-        localStorage.setItem('growpesa_auth_user', JSON.stringify(parsed));
-      }
-      
+      const updated = { ...user, avatar_url: publicUrl };
+      setUser(updated);
+      localStorage.setItem('growpesa_auth_user', JSON.stringify(updated));
       showToast('success', 'Profile picture updated!');
       setShowAvatarModal(false);
     } catch (err: any) {
@@ -940,920 +673,351 @@ export default function DashboardPage() {
 
   const handleDeleteAvatar = async () => {
     if (!user) return;
-    try {
-      await supabase.from('members').update({ avatar_url: null }).eq('phone', user.phone);
-      setUser({ ...user, avatar_url: null } as any);
-      const savedUser = localStorage.getItem('growpesa_auth_user');
-      if (savedUser) {
-        const parsed = JSON.parse(savedUser);
-        parsed.avatar_url = null;
-        localStorage.setItem('growpesa_auth_user', JSON.stringify(parsed));
-      }
-      showToast('success', 'Profile picture removed.');
-      setShowAvatarModal(false);
-    } catch (err: any) {
-      showToast('error', 'Failed to delete picture.');
-    }
+    await supabase.from('members').update({ avatar_url: null }).eq('phone', user.phone);
+    const updated = { ...user, avatar_url: null };
+    setUser(updated);
+    localStorage.setItem('growpesa_auth_user', JSON.stringify(updated));
+    showToast('success', 'Profile picture removed.');
+    setShowAvatarModal(false);
   };
 
   const handleLogout = () => {
-    setUser(null);
-    setLedger([]);
-    setActiveSubscriptions([]);
-    setActiveLoan(null);
-    setMainPool(0);
+    setUser(null); setLedger([]); setActiveSubscriptions([]); setActiveLoan(null); setMainPool(0);
     localStorage.removeItem('growpesa_auth_user');
-    
-    if (localStorage.getItem('growpesa_bio_phone') || localStorage.getItem('growpesa_biometric_id') || bioEnabled) {
-      setHasSavedBio(true);
-    }
-  };
-
-  const handleSweepSub = async (tierId: number) => {
-    const sub = activeSubscriptions.find((s) => s.tierId === tierId);
-    const tier = PACKAGE_TIERS.find((t) => t.id === tierId);
-    if (!sub || !tier || sub.accumulatedBalance <= 0) {
-      setMessage('No accumulated balance to sweep.');
-      return;
-    }
-
-    const totalGroupCut = Number(sub.accumulatedBalance * 0.1);
-    const totalNetSweep = Number(sub.accumulatedBalance * 0.9);
-
-    const saved = await updateMainPool(mainPool + totalNetSweep);
-    if (!saved) {
-      setMessage('Sweep cancelled — could not credit Main Savings. Please try again.');
-      return;
-    }
-
-    if (totalGroupCut > 0) {
-      try {
-        const { data: poolData } = await supabase
-          .from('treasury_pool')
-          .select('pool_balance')
-          .eq('id', 1)
-          .single();
-        if (poolData) {
-          const newPoolBal = Number(poolData.pool_balance) + totalGroupCut;
-          await supabase
-            .from('treasury_pool')
-            .update({ pool_balance: newPoolBal, updated_at: new Date().toISOString() })
-            .eq('id', 1);
-        }
-      } catch (e) {
-        console.error('Treasury credit failed (non-fatal):', e);
-      }
-    }
-
-    const todayStrLocal = new Date().toISOString().split('T')[0];
-    const isExpired = todayStrLocal >= sub.endDate;
-
-    let nextSubs;
-    if (isExpired) {
-      nextSubs = activeSubscriptions.filter(s => s.tierId !== tierId);
-    } else {
-      nextSubs = activeSubscriptions.map(s => 
-        s.tierId === tierId ? { ...s, accumulatedBalance: 0, lastAccrualDate: todayStrLocal } : s
-      );
-    }
-    
-    setActiveSubscriptions(nextSubs);
-    localStorage.setItem(`growpesa_subs_${user!.phone}`, JSON.stringify(nextSubs));
-
-    const item: LedgerItem = {
-      id: Date.now().toString(),
-      type: `Tier Sweep (${tier.name})`,
-      amount: totalNetSweep,
-      date: todayStrLocal,
-      status: 'COMPLETED',
-      code: 'SWP-' + Math.floor(10000 + Math.random() * 90000),
-      phone: user?.phone,
-    };
-    await saveLedger([item, ...ledger], item);
-    
-    setMessage(`Swept ${formatMoney(totalNetSweep)} to Main Savings!`);
-  };
-
-  const handleSubscribeTier = async (tierId: number) => {
-    const tier = PACKAGE_TIERS.find((t) => t.id === tierId);
-    if (!tier) return;
-    if (mainPool < tier.entry) {
-      setMessage(`Insufficient funds: need ${formatMoney(tier.entry)}. Savings: ${formatMoney(mainPool)}.`);
-      return;
-    }
-
-    const deducted = await updateMainPool(mainPool - tier.entry);
-    if (!deducted) {
-      setMessage('Subscription failed — could not deduct entry fee. Please try again.');
-      return;
-    }
-
-    const startDate = new Date().toISOString().split('T')[0];
-    const end = new Date();
-    end.setDate(end.getDate() + tier.lockDays);
-    const endDate = end.toISOString().split('T')[0];
-    
-    const newSub: ActiveSubscription = {
-      tierId: tier.id,
-      accumulatedBalance: 0,
-      startDate,
-      endDate,
-      isLocked: true,
-      lastAccrualDate: startDate,
-    };
-
-    const nextSubs = [...activeSubscriptions, newSub];
-    setActiveSubscriptions(nextSubs);
-    localStorage.setItem(`growpesa_subs_${user!.phone}`, JSON.stringify(nextSubs));
-
-    const item: LedgerItem = {
-      id: Date.now().toString(),
-      type: `Package Entry (${tier.name})`,
-      amount: tier.entry,
-      date: startDate,
-      status: 'COMPLETED',
-      code: 'ENT-' + Math.floor(10000 + Math.random() * 90000),
-      phone: user?.phone,
-    };
-    
-    await saveLedger([item, ...ledger], item);
-    setMessage(`Subscribed to ${tier.name}. Active for ${tier.lockDays + 3} days.`);  
-  };
-
-  const handleCreateLock = async () => {
-    const amt = parseFloat(lockAmountInput);
-    if (isNaN(amt) || amt <= 0) return setMessage('Enter a valid amount to lock.');
-    if (amt > mainPool) return setMessage(`Insufficient funds. Balance: ${formatMoney(mainPool)}.`);
-    if (!lockDateInput) return setMessage('Select an unlock date.');
-
-    const unlockDateObj = new Date(lockDateInput);
-    const today = new Date();
-    const diffTime = Math.abs(unlockDateObj.getTime() - today.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-
-    if (diffDays < 30) return setMessage('Minimum lock period is 30 days.');
-
-    const deducted = await updateMainPool(mainPool - amt);
-    if (!deducted) return setMessage('Could not lock funds. Please try again.');
-
-    const item: LedgerItem = {
-      id: Date.now().toString(),
-      type: 'Lock Savings',
-      amount: amt,
-      date: today.toISOString().split('T')[0],
-      status: 'COMPLETED',
-      code: 'LCK-' + Math.floor(10000 + Math.random() * 90000),
-      smsMessage: JSON.stringify({ unlockDate: lockDateInput }), 
-      phone: user?.phone,
-    };
-
-    await saveLedger([item, ...ledger], item);
-    setLockAmountInput('');
-    setLockDateInput('');
-    setMessage(`Successfully locked ${formatMoney(amt)} until ${lockDateInput}.`);
-  };
-
-  const handleEmergencyUnlock = async (lockItem: LedgerItem) => {
-    const principal = lockItem.amount;
-    const penalty = Number(principal * 0.02);
-    const amountReturned = principal - penalty;
-
-    const confirm = window.confirm(
-      `Are you sure you want to break this lock?\n\n` +
-      `A 2% penalty of ${formatMoney(penalty)} will be applied.\n` +
-      `You will receive ${formatMoney(amountReturned)} back into your Main Wallet.`
-    );
-    if (!confirm) return;
-
-    const saved = await updateMainPool(mainPool + amountReturned);
-    if (!saved) return setMessage('Failed to process unlock.');
-
-    if (penalty > 0) {
-       try {
-        const { data: poolData } = await supabase.from('treasury_pool').select('pool_balance').eq('id', 1).single();
-        if (poolData) {
-          const newPoolBal = Number(poolData.pool_balance) + penalty;
-          await supabase.from('treasury_pool').update({ pool_balance: newPoolBal, updated_at: new Date().toISOString() }).eq('id', 1);
-        }
-      } catch (e) { console.error('Treasury credit failed:', e); }
-    }
-
-    let updatedItem: LedgerItem | null = null;
-    const updated = ledger.map((l) => {
-      if (l.id === lockItem.id) {
-        updatedItem = { ...l, status: 'UNLOCKED' }; 
-        return updatedItem;
-      }
-      return l;
-    });
-
-    const recordItem: LedgerItem = {
-      id: Date.now().toString(),
-      type: 'Lock Emergency Withdraw',
-      amount: amountReturned,
-      date: new Date().toISOString().split('T')[0],
-      status: 'COMPLETED',
-      code: 'EMG-' + Math.floor(10000 + Math.random() * 90000),
-      phone: user?.phone,
-    };
-
-    if (updatedItem) {
-      await submitToServerQueue(updatedItem);
-    }
-
-    await saveLedger([recordItem, ...updated], recordItem);
-    
-    setMessage(`Emergency unlock successful. ${formatMoney(amountReturned)} returned to your wallet.`);
-  };
-
-  const handleClaimMaturedLock = async (lockItem: LedgerItem) => {
-    const principal = lockItem.amount;
-    const start = new Date(lockItem.date);
-    
-    let meta: any = {};
-    try { meta = JSON.parse(lockItem.smsMessage || lockItem.sms_message || '{}'); } catch(e){}
-    const unlockDate = new Date(meta.unlockDate || lockItem.date);
-    
-    const daysLocked = Math.max(30, Math.floor((unlockDate.getTime() - start.getTime()) / (1000 * 3600 * 24)));
-    const interest = Number(principal * 0.05 * (daysLocked / 365));
-    const total = principal + interest;
-
-    const saved = await updateMainPool(mainPool + total);
-    if (!saved) return setMessage('Failed to claim matured lock.');
-
-    let updatedItem: LedgerItem | null = null;
-    const updated = ledger.map((l) => {
-      if (l.id === lockItem.id) {
-        updatedItem = { ...l, status: 'UNLOCKED' }; 
-        return updatedItem;
-      }
-      return l;
-    });
-
-    const recordItem: LedgerItem = {
-      id: Date.now().toString(),
-      type: 'Lock Matured Claim',
-      amount: total,
-      date: new Date().toISOString().split('T')[0],
-      status: 'COMPLETED',
-      code: 'MAT-' + Math.floor(10000 + Math.random() * 90000),
-      phone: user?.phone,
-    };
-
-    if (updatedItem) {
-      await submitToServerQueue(updatedItem);
-    }
-
-    await saveLedger([recordItem, ...updated], recordItem);
-    setMessage(`Matured lock claimed! Received ${formatMoney(total)} (incl. ${formatMoney(interest)} interest).`);
   };
 
   const handleDeposit = async () => {
     const amt = parseFloat(depositAmountInput);
     if (isNaN(amt) || amt <= 0) return setMessage('Enter a valid deposit amount.');
-
     const targetPhone = phoneInput.trim() || user?.phone || '';
     if (targetPhone.length < 10) return setMessage('Enter a valid M-Pesa phone number.');
 
     setIsPushing(true);
     setMessage(`Sending STK push to ${targetPhone}...`);
-
     const txnId = Date.now().toString();
     const tempReference = `STK-${Math.floor(1000 + Math.random() * 9000)}`;
-
     const newItem: LedgerItem = {
-      id: txnId,
-      type: 'Deposit (STK)',
-      amount: amt,
-      date: new Date().toISOString().split('T')[0],
-      status: 'PENDING PIN',
-      code: tempReference,
-      phone: user?.phone,
+      id: txnId, type: 'Deposit (STK)', amount: amt,
+      date: new Date().toISOString().split('T')[0], status: 'PENDING PIN', code: tempReference, phone: user?.phone,
     };
     await saveLedger([newItem, ...ledger], newItem);
 
     try {
       const res = await fetch('/api/paybridge/stkpush', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount: amt, phone: targetPhone, reference: tempReference }),
       });
       const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(JSON.stringify(data));
-      }
-
+      if (!res.ok || !data.success) throw new Error(JSON.stringify(data));
       const activeReference = data.finalReference || tempReference;
-
-      setLedger(prev => prev.map(i => i.id === txnId ? { ...i, code: activeReference } : i));
-
-      setMessage(`STK push sent to ${targetPhone}. Please enter your M-Pesa PIN.`);
+      setLedger((prev) => prev.map((i) => (i.id === txnId ? { ...i, code: activeReference } : i)));
+      setMessage(`STK push sent to ${targetPhone}. Enter your M-Pesa PIN.`);
 
       let attempts = 0;
       const pollInterval = setInterval(async () => {
         attempts++;
-        const { data: checkItem } = await supabase
-          .from('ledger_items')
-          .select('status')
-          .eq('code', activeReference)
-          .single();
-
+        const { data: checkItem } = await supabase.from('ledger_items').select('status').eq('code', activeReference).single();
         if (checkItem?.status === 'COMPLETED') {
-          clearInterval(pollInterval);
-          setIsPushing(false);
+          clearInterval(pollInterval); setIsPushing(false);
           triggerNotification('Deposit Successful 🎉', 'Your balance has been updated.');
           syncFromServer(user!);
         } else if (checkItem?.status === 'FAILED') {
-          clearInterval(pollInterval);
-          setIsPushing(false);
-          triggerNotification('Deposit Failed ❌', 'The transaction was cancelled or failed.');
+          clearInterval(pollInterval); setIsPushing(false);
+          triggerNotification('Deposit Failed ❌', 'Transaction was cancelled.');
         } else if (attempts > 20) {
-          clearInterval(pollInterval);
-          setIsPushing(false);
-          
-          const timeoutItem: LedgerItem = { ...newItem, code: activeReference, status: 'TIMEOUT / PASTE SMS' };
-          await submitToServerQueue(timeoutItem);
-          
-          triggerNotification('STK Timeout ⏳', 'STK push timed out. If money was deducted, paste SMS below.');
+          clearInterval(pollInterval); setIsPushing(false);
+          await submitToServerQueue({ ...newItem, code: activeReference, status: 'TIMEOUT / PASTE SMS' });
+          triggerNotification('STK Timeout ⏳', 'If money was deducted, paste SMS below.');
           setShowManualDeposit(true);
         }
       }, 3000);
-
     } catch (err: any) {
       triggerNotification('STK Push Error ❌', `${err?.message || 'unknown'}.`);
-      setIsPushing(false);
-      setShowManualDeposit(true);
-      let errItem: LedgerItem | null = null;
-      setLedger((prev) => {
-        const updated = prev.map((i) => {
-          if (i.id === txnId) {
-            errItem = {
-              ...i,
-              status: 'TIMEOUT / PASTE SMS',
-              smsMessage: `STK API failed: ${err?.message || 'unknown'}`,
-            };
-            return errItem;
-          }
-          return i;
-        });
-        if (user) localStorage.setItem(`growpesa_ledger_${user.phone}`, JSON.stringify(updated));
-        if (errItem) submitToServerQueue(errItem);
-        return updated;
-      });
+      setIsPushing(false); setShowManualDeposit(true);
     }
   };
 
   const handleDirectSmsSubmit = async () => {
     if (!manualSmsText || manualSmsText.length < 10) return setMessage('Paste a valid M-Pesa SMS.');
-
     const codeMatch = manualSmsText.match(/\b([A-Z0-9]{10})\b/);
-    if (!codeMatch) {
-      return setMessage('Invalid message: Could not detect the 10-character M-Pesa code. Please paste the full SMS.');
-    }
+    if (!codeMatch) return setMessage('Could not detect the 10-character M-Pesa code.');
     const extractedCode = codeMatch[1];
-
     let amt = parseFloat(depositAmountInput);
     const amountMatch = manualSmsText.match(/(?:Ksh|KES|Kshs)\s*([\d,]+(?:\.\d{2})?)/i);
-    
-    if (amountMatch && amountMatch[1]) {
-      amt = parseFloat(amountMatch[1].replace(/,/g, ''));
-    }
-
-    if (isNaN(amt) || amt <= 0) {
-      return setMessage('Could not detect the amount. Please type the amount in the box above.');
-    }
+    if (amountMatch && amountMatch[1]) amt = parseFloat(amountMatch[1].replace(/,/g, ''));
+    if (isNaN(amt) || amt <= 0) return setMessage('Enter amount above.');
 
     const item: LedgerItem = {
-      id: Date.now().toString(),
-      type: 'Deposit (Manual)',
-      amount: amt,
-      date: new Date().toISOString().split('T')[0],
-      status: 'PENDING ADMIN APPROVAL',
-      code: extractedCode,
-      smsMessage: manualSmsText,
-      phone: user?.phone,
+      id: Date.now().toString(), type: 'Deposit (Manual)', amount: amt,
+      date: new Date().toISOString().split('T')[0], status: 'PENDING ADMIN APPROVAL',
+      code: extractedCode, smsMessage: manualSmsText, phone: user?.phone,
     };
     await saveLedger([item, ...ledger], item);
-    setManualSmsText('');
-    setShowManualDeposit(false);
-    setMessage(isReviewMode ? 'Transaction logged successfully.' : 'Confirmation submitted to Treasurer queue.');
-    
-    await notifyAdmin('New Deposit 📥', `Manual deposit from ${user?.phone} for ${formatMoney(item.amount)}`);
+    setManualSmsText(''); setShowManualDeposit(false);
+    setMessage('Confirmation submitted to Treasurer queue.');
+    await notifyAdmin('New Deposit 📥', `Manual deposit from ${user?.phone} for KES ${amt}`);
   };
 
   const handleSubmitSmsForApproval = async (txnId: string) => {
-    if (!pastedSmsText || pastedSmsText.length < 10) return setMessage('Paste a valid M-Pesa confirmation.');
-
+    if (!pastedSmsText || pastedSmsText.length < 10) return setMessage('Paste a valid SMS.');
     const codeMatch = pastedSmsText.match(/\b([A-Z0-9]{10})\b/);
-    if (!codeMatch) {
-      return setMessage('Invalid message: Could not detect the 10-character M-Pesa code. Please paste the full SMS.');
-    }
+    if (!codeMatch) return setMessage('Invalid M-Pesa code.');
     const extractedCode = codeMatch[1];
-
-    let updatedItem: LedgerItem | null = null;
-    const updated = ledger.map((item) => {
-      if (item.id === txnId) {
-        updatedItem = { ...item, status: 'PENDING ADMIN APPROVAL', code: extractedCode, smsMessage: pastedSmsText };
-        return updatedItem;
-      }
-      return item;
-    });
-    await saveLedger(updated, updatedItem || undefined);
-    setPastedSmsText('');
-    setActiveSmsInputId(null);
-    setMessage(isReviewMode ? 'Transaction logged successfully.' : 'Submitted to Treasurer queue.');
-    
-    if (updatedItem) {
-      await notifyAdmin('New STK Deposit 📥', `STK deposit from ${user?.phone} for ${formatMoney((updatedItem as LedgerItem).amount)}`);
-    }
+    const updated = ledger.map((item) =>
+      item.id === txnId ? { ...item, status: 'PENDING ADMIN APPROVAL', code: extractedCode, smsMessage: pastedSmsText } : item
+    );
+    await saveLedger(updated);
+    setPastedSmsText(''); setActiveSmsInputId(null);
+    setMessage('Submitted to Treasurer queue.');
   };
 
   const handleWithdraw = async () => {
-    if (hasUnpaidLoan) {
-      return setMessage('You cannot withdraw savings while you have an active loan.');
-    }
-
+    if (hasUnpaidLoan) return setMessage('Cannot withdraw while you have an active loan.');
     const grossAmt = parseFloat(withdrawAmountInput);
     if (isNaN(grossAmt) || grossAmt < 50) return setMessage('Minimum withdrawal is KES 50.');
-    if (grossAmt > mainPool) return setMessage(`Insufficient savings. Balance: ${formatMoney(mainPool)}.`);
+    if (grossAmt > mainPool) return setMessage('Insufficient savings balance.');
 
     const deducted = await updateMainPool(mainPool - grossAmt);
-    if (!deducted) {
-      return setMessage('Failed to lock funds for withdrawal. Please try again.');
-    }
-
-    const gwfFee = calculateGWF(grossAmt);
-    const netPayout = grossAmt - gwfFee;
+    if (!deducted) return setMessage('Failed to lock funds for withdrawal.');
 
     const item: LedgerItem = {
-      id: Date.now().toString(),
-      type: 'Withdrawal',
-      amount: grossAmt,
-      date: new Date().toISOString().split('T')[0],
-      status: 'PENDING ADMIN APPROVAL',
-      code: 'WDR-' + Math.floor(1000 + Math.random() * 9000),
-      phone: user?.phone,
+      id: Date.now().toString(), type: 'Withdrawal', amount: grossAmt,
+      date: new Date().toISOString().split('T')[0], status: 'PENDING ADMIN APPROVAL',
+      code: 'WDR-' + Math.floor(1000 + Math.random() * 9000), phone: user?.phone,
     };
     await saveLedger([item, ...ledger], item);
-    
-    triggerNotification('Withdrawal Submitted ⏳', `Your request for ${formatMoney(netPayout)} is pending approval. Funds are on hold.`);
-    
-    await notifyAdmin('New Withdrawal 💸', `Withdrawal request from ${user?.phone} for ${formatMoney(grossAmt)}`);
+    setWithdrawAmountInput('');
+    triggerNotification('Withdrawal Submitted ⏳', `Your request for KES ${grossAmt} is pending approval.`);
+    await notifyAdmin('New Withdrawal 💸', `Withdrawal request from ${user?.phone} for KES ${grossAmt}`);
   };
 
-  const totalBorrowed = ledger
-    .filter(i => i.type.includes('Loan Request') && i.status === 'COMPLETED')
-    .reduce((sum, i) => sum + i.amount, 0);
-
-  const totalRepaid = ledger
-    .filter(i => i.type.includes('Loan Repayment') && i.status === 'COMPLETED')
-    .reduce((sum, i) => sum + i.amount, 0);
-
-  const hasUnpaidLoan = totalBorrowed > totalRepaid;
-
-  const hasMinDeposit = (user?.total_deposited || 0) >= 400;
-  const isAccountActive = user?.account_status === 'active';
-
-  const meetsBaseEligibility = daysActive >= 28 && hasMinDeposit && isAccountActive && !hasUnpaidLoan;
-
-  const completedLoans = ledger.filter(i => i.type.includes('Loan Repayment') && i.status === 'COMPLETED').length;
-
-  let currentStage = 1;
-  let stageName = 'Starter';
-
-  if (completedLoans >= 3 && daysActive >= 120) {
-    currentStage = 4;
-    stageName = 'Established';
-  } else if (completedLoans >= 2 && daysActive >= 60) {
-    currentStage = 3;
-    stageName = 'Trusted';
-  } else if (completedLoans >= 1 && daysActive >= 28) {
-    currentStage = 2;
-    stageName = 'Advanced';
-  } else {
-    currentStage = 1;
-    stageName = 'Starter';
-  }
-
-  const calculatedMaxLimit = user?.loan_limit || 0;
-  const isEligibleForNewLoan = meetsBaseEligibility;
-
-  const parsedLoanAmt = parseFloat(loanAmountInput) || 0;
-
-  const baseLoanFee = Number(parsedLoanAmt * 0.05);
-  const loanGwfFee = calculateGWF(parsedLoanAmt);
-  const totalFee = baseLoanFee + loanGwfFee;
-  const amountSentToMpesa = Math.max(0, parsedLoanAmt - totalFee);
-
-  const loanInterestRate = loanTermWeeks === 1 ? 0.05 : loanTermWeeks === 2 ? 0.10 : 0.20;
-  const loanInterestAmount = Number(parsedLoanAmt * loanInterestRate);
-  const totalLoanRepay = parsedLoanAmt + loanInterestAmount;
-
-  const handleApplyLoan = async () => {
-    if (hasUnpaidLoan) {
-      return setMessage(`You cannot borrow again until your current loan is fully repaid.`);
-    }
-
-    if (!isAccountActive) {
-      return setMessage(`Your account is under review. Borrowing is temporarily suspended.`);
-    }
-
-    if (!meetsBaseEligibility) {
-      return setMessage(`You must be an active member for 4 weeks and have KES 400 total deposited to unlock a starter limit.`);
-    }
-
-    if (parsedLoanAmt <= 0) return setMessage('Enter a valid loan amount.');
-    if (parsedLoanAmt > calculatedMaxLimit) {
-      return setMessage(`Exceeds your locked limit of ${formatMoney(calculatedMaxLimit)}.`);
-    }
-
-    const due = new Date();
-    due.setDate(due.getDate() + loanTermWeeks * 7);
-    const dueDateStr = due.toISOString().split('T')[0];
-    const loanTxnId = 'LOAN-' + Math.floor(1000 + Math.random() * 9000);
-
-    const newLoan: ActiveLoan = {
-      id: loanTxnId,
-      requestedAmount: parsedLoanAmt,
-      fee: totalFee,
-      gwfFee: loanGwfFee,
-      amountSent: amountSentToMpesa,
-      termWeeks: loanTermWeeks,
-      interestRate: loanInterestRate,
-      interestAmount: loanInterestAmount,
-      totalRepay: totalLoanRepay,
-      baseRepay: totalLoanRepay,
-      penaltyAmount: 0,
-      amountPaid: 0,
-      status: 'PENDING ADMIN APPROVAL',
-      dueDate: dueDateStr,
-      requestedDate: new Date().toISOString(),
-      phone: user?.phone,
-    };
-    saveLoanState(newLoan);
-
-    await supabase.from('audit_logs').insert({
-      phone: user?.phone,
-      action: 'LOAN_REQUEST_SUBMITTED',
-      previous_value: 'None',
-      new_value: parsedLoanAmt.toString(),
-      reason: 'Member requested loan',
-    });
-
+  const handleSweepSub = async (tierId: number) => {
+    const sub = activeSubscriptions.find((s) => s.tierId === tierId);
+    const tier = PACKAGE_TIERS.find((t) => t.id === tierId);
+    if (!sub || !tier || sub.accumulatedBalance <= 0) return setMessage('No balance to sweep.');
+    const totalNetSweep = Number(sub.accumulatedBalance * 0.9);
+    const saved = await updateMainPool(mainPool + totalNetSweep);
+    if (!saved) return;
+    const todayStrLocal = new Date().toISOString().split('T')[0];
+    const isExpired = todayStrLocal >= sub.endDate;
+    const nextSubs = isExpired
+      ? activeSubscriptions.filter((s) => s.tierId !== tierId)
+      : activeSubscriptions.map((s) => (s.tierId === tierId ? { ...s, accumulatedBalance: 0 } : s));
+    setActiveSubscriptions(nextSubs);
     const item: LedgerItem = {
-      id: Date.now().toString(),
-      type: `Loan Request (${loanTxnId})`,
-      amount: parsedLoanAmt,
-      date: new Date().toISOString().split('T')[0],
-      status: 'PENDING ADMIN APPROVAL',
-      code: loanTxnId,
-      phone: user?.phone,
+      id: Date.now().toString(), type: `Tier Sweep (${tier.name})`, amount: totalNetSweep,
+      date: todayStrLocal, status: 'COMPLETED', code: 'SWP-' + Math.floor(10000 + Math.random() * 90000), phone: user?.phone,
     };
     await saveLedger([item, ...ledger], item);
-    
-    triggerNotification('Loan Requested 🏦', `Your loan of ${formatMoney(parsedLoanAmt)} is pending approval.`);
-    setRepayAmountInput('');
-    
-    await notifyAdmin('New Loan Request 🏦', `Loan request from ${user?.phone} for ${formatMoney(parsedLoanAmt)}`);
+    setMessage(`Swept KES ${totalNetSweep} to Main Savings!`);
+  };
+
+  const handleSubscribeTier = async (tierId: number) => {
+    const tier = PACKAGE_TIERS.find((t) => t.id === tierId);
+    if (!tier) return;
+    if (mainPool < tier.entry) return setMessage(`Insufficient funds. Need KES ${tier.entry}.`);
+    const deducted = await updateMainPool(mainPool - tier.entry);
+    if (!deducted) return;
+    const startDate = new Date().toISOString().split('T')[0];
+    const end = new Date(); end.setDate(end.getDate() + tier.lockDays);
+    const endDate = end.toISOString().split('T')[0];
+    setActiveSubscriptions([...activeSubscriptions, { tierId: tier.id, accumulatedBalance: 0, startDate, endDate, isLocked: true, lastAccrualDate: startDate }]);
+    const item: LedgerItem = {
+      id: Date.now().toString(), type: `Package Entry (${tier.name})`, amount: tier.entry,
+      date: startDate, status: 'COMPLETED', code: 'ENT-' + Math.floor(10000 + Math.random() * 90000), phone: user?.phone,
+    };
+    await saveLedger([item, ...ledger], item);
+    setMessage(`Subscribed to ${tier.name} for ${tier.lockDays + 3} days.`);
+  };
+
+  const handleCreateLock = async () => {
+    const amt = parseFloat(lockAmountInput);
+    if (isNaN(amt) || amt <= 0) return setMessage('Enter valid amount.');
+    if (amt > mainPool) return setMessage('Insufficient funds.');
+    if (!lockDateInput) return setMessage('Select unlock date.');
+    const diffDays = Math.ceil(Math.abs(new Date(lockDateInput).getTime() - Date.now()) / 86400000);
+    if (diffDays < 30) return setMessage('Minimum lock period is 30 days.');
+    const deducted = await updateMainPool(mainPool - amt);
+    if (!deducted) return;
+    const item: LedgerItem = {
+      id: Date.now().toString(), type: 'Lock Savings', amount: amt,
+      date: new Date().toISOString().split('T')[0], status: 'COMPLETED',
+      code: 'LCK-' + Math.floor(10000 + Math.random() * 90000),
+      smsMessage: JSON.stringify({ unlockDate: lockDateInput }), phone: user?.phone,
+    };
+    await saveLedger([item, ...ledger], item);
+    setLockAmountInput(''); setLockDateInput('');
+    setMessage(`Locked KES ${amt} until ${lockDateInput}.`);
+  };
+
+  const handleEmergencyUnlock = async (lockItem: LedgerItem) => {
+    const penalty = Number(lockItem.amount * 0.02);
+    const amountReturned = lockItem.amount - penalty;
+    if (!window.confirm(`Break lock? 2% penalty (KES ${penalty}). You get KES ${amountReturned}.`)) return;
+    await updateMainPool(mainPool + amountReturned);
+    const recordItem: LedgerItem = {
+      id: Date.now().toString(), type: 'Lock Emergency Withdraw', amount: amountReturned,
+      date: new Date().toISOString().split('T')[0], status: 'COMPLETED',
+      code: 'EMG-' + Math.floor(10000 + Math.random() * 90000), phone: user?.phone,
+    };
+    await saveLedger([recordItem, ...ledger], recordItem);
+    setMessage(`Emergency unlock done. KES ${amountReturned} returned.`);
+  };
+
+  const handleClaimMaturedLock = async (lockItem: LedgerItem) => {
+    const start = new Date(lockItem.date);
+    let meta: any = {};
+    try { meta = JSON.parse(lockItem.smsMessage || lockItem.sms_message || '{}'); } catch {}
+    const unlockDate = new Date(meta.unlockDate || lockItem.date);
+    const daysLocked = Math.max(30, Math.floor((unlockDate.getTime() - start.getTime()) / 86400000));
+    const interest = Number(lockItem.amount * 0.05 * (daysLocked / 365));
+    const total = lockItem.amount + interest;
+    await updateMainPool(mainPool + total);
+    const recordItem: LedgerItem = {
+      id: Date.now().toString(), type: 'Lock Matured Claim', amount: total,
+      date: new Date().toISOString().split('T')[0], status: 'COMPLETED',
+      code: 'MAT-' + Math.floor(10000 + Math.random() * 90000), phone: user?.phone,
+    };
+    await saveLedger([recordItem, ...ledger], recordItem);
+    setMessage(`Claimed KES ${total} (incl. KES ${interest} interest).`);
+  };
+
+  const totalBorrowed = ledger.filter((i) => i.type.includes('Loan Request') && i.status === 'COMPLETED').reduce((s, i) => s + i.amount, 0);
+  const totalRepaid = ledger.filter((i) => i.type.includes('Loan Repayment') && i.status === 'COMPLETED').reduce((s, i) => s + i.amount, 0);
+  const hasUnpaidLoan = totalBorrowed > totalRepaid;
+  const hasMinDeposit = (user?.total_deposited || 0) >= 400;
+  const isAccountActive = user?.account_status === 'active';
+  const meetsBaseEligibility = daysActive >= 28 && hasMinDeposit && isAccountActive && !hasUnpaidLoan;
+  const calculatedMaxLimit = user?.loan_limit || 0;
+  const completedLoans = ledger.filter((i) => i.type.includes('Loan Repayment') && i.status === 'COMPLETED').length;
+
+  let currentStage = 1, stageName = 'Starter';
+  if (completedLoans >= 3 && daysActive >= 120) { currentStage = 4; stageName = 'Established'; }
+  else if (completedLoans >= 2 && daysActive >= 60) { currentStage = 3; stageName = 'Trusted'; }
+  else if (completedLoans >= 1 && daysActive >= 28) { currentStage = 2; stageName = 'Advanced'; }
+
+  const parsedLoanAmt = parseFloat(loanAmountInput) || 0;
+  const loanInterestRate = loanTermWeeks === 1 ? 0.05 : loanTermWeeks === 2 ? 0.10 : 0.20;
+  const totalLoanRepay = parsedLoanAmt + parsedLoanAmt * loanInterestRate;
+
+  const handleApplyLoan = async () => {
+    if (hasUnpaidLoan) return setMessage('Repay current loan first.');
+    if (!meetsBaseEligibility) return setMessage('Requires 4 weeks active + KES 400 total deposited.');
+    if (parsedLoanAmt <= 0 || parsedLoanAmt > calculatedMaxLimit) return setMessage('Amount exceeds limit.');
+    const due = new Date(); due.setDate(due.getDate() + loanTermWeeks * 7);
+    const loanTxnId = 'LOAN-' + Math.floor(1000 + Math.random() * 9000);
+    const baseLoanFee = parsedLoanAmt * 0.05;
+    const loanGwfFee = calculateGWF(parsedLoanAmt);
+    const newLoan: ActiveLoan = {
+      id: loanTxnId, requestedAmount: parsedLoanAmt, fee: baseLoanFee + loanGwfFee, gwfFee: loanGwfFee,
+      amountSent: parsedLoanAmt - baseLoanFee - loanGwfFee, termWeeks: loanTermWeeks, interestRate: loanInterestRate,
+      interestAmount: parsedLoanAmt * loanInterestRate, totalRepay: totalLoanRepay, baseRepay: totalLoanRepay,
+      penaltyAmount: 0, amountPaid: 0, status: 'PENDING ADMIN APPROVAL',
+      dueDate: due.toISOString().split('T')[0], requestedDate: new Date().toISOString(), phone: user?.phone,
+    };
+    saveLoanState(newLoan);
+    const item: LedgerItem = {
+      id: Date.now().toString(), type: `Loan Request (${loanTxnId})`, amount: parsedLoanAmt,
+      date: new Date().toISOString().split('T')[0], status: 'PENDING ADMIN APPROVAL',
+      code: loanTxnId, phone: user?.phone,
+    };
+    await saveLedger([item, ...ledger], item);
+    setMessage('Loan requested. Pending admin approval.');
+    await notifyAdmin('New Loan Request 🏦', `Loan request from ${user?.phone} for KES ${parsedLoanAmt}`);
   };
 
   const handleRepaySTK = async () => {
     if (!activeLoan) return;
-    if (!repayPhoneInput || repayPhoneInput.length < 10) return setMessage('Enter a valid M-Pesa phone number.');
-
     const amt = parseFloat(repayAmountInput);
     const remaining = activeLoan.totalRepay - activeLoan.amountPaid;
-
-    if (remaining <= 0) return setMessage('Your loan is already fully repaid.');
-    if (isNaN(amt) || amt <= 0) return setMessage('Enter a valid amount.');
-    if (amt > remaining) return setMessage(`Amount exceeds remaining balance of ${formatMoney(remaining)}.`);
-
-    setLoading(true);
-    setMessage(`Sending STK push to ${repayPhoneInput} for ${formatMoney(amt)}...`);
-
-    const txnId = Date.now().toString();
+    if (isNaN(amt) || amt <= 0 || amt > remaining) return setMessage('Enter valid repayment amount.');
     const reqCode = 'REP-' + Math.floor(1000 + Math.random() * 9000);
-
     const newItem: LedgerItem = {
-      id: txnId,
-      type: `Loan Repayment (${activeLoan.id})`,
-      amount: amt,
-      date: new Date().toISOString().split('T')[0],
-      status: 'PENDING ADMIN APPROVAL',
-      code: reqCode,
-      phone: user?.phone,
+      id: Date.now().toString(), type: `Loan Repayment (${activeLoan.id})`, amount: amt,
+      date: new Date().toISOString().split('T')[0], status: 'PENDING ADMIN APPROVAL',
+      code: reqCode, phone: user?.phone,
     };
     await saveLedger([newItem, ...ledger], newItem);
-
-    try {
-      const res = await fetch('/api/paybridge/stkpush', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amt, phone: repayPhoneInput, reference: reqCode }),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(JSON.stringify(data));
-      }
-
-      setMessage(`STK push sent. Enter your M-Pesa PIN. Admin will verify your payment.`);
-      setRepayAmountInput('');
-    } catch (err: any) {
-      triggerNotification('Repayment Failed ❌', `${err?.message || 'unknown'}.`);
-
-      let errItem: LedgerItem | null = null;
-      setLedger((prev) => {
-        const updated = prev.map((i) => {
-          if (i.id === txnId) {
-            errItem = {
-              ...i,
-              status: 'TIMEOUT / PASTE SMS',
-              smsMessage: `STK API failed: ${err?.message || 'unknown'}`,
-            };
-            return errItem;
-          }
-          return i;
-        });
-        if (user) localStorage.setItem(`growpesa_ledger_${user.phone}`, JSON.stringify(updated));
-        if (errItem) submitToServerQueue(errItem);
-        return updated;
-      });
-    } finally {
-      setLoading(false);
-    }
+    await fetch('/api/paybridge/stkpush', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: amt, phone: repayPhoneInput, reference: reqCode }),
+    });
+    setMessage('STK push sent for repayment.');
+    setRepayAmountInput('');
   };
 
   const handleRepaySMS = async () => {
     if (!activeLoan) return;
-    if (!repaySmsText || repaySmsText.length < 10) return setMessage('Paste a valid M-Pesa SMS.');
-
     const codeMatch = repaySmsText.match(/\b([A-Z0-9]{10})\b/);
-    if (!codeMatch) {
-      return setMessage('Invalid message: Could not detect the 10-character M-Pesa code. Please paste the full SMS.');
-    }
-    const extractedCode = codeMatch[1];
-
+    if (!codeMatch) return setMessage('Invalid M-Pesa SMS.');
     const amt = parseFloat(repayAmountInput);
-    const remaining = activeLoan.totalRepay - activeLoan.amountPaid;
-
-    if (remaining <= 0) return setMessage('Your loan is already fully repaid.');
-    if (isNaN(amt) || amt <= 0) return setMessage('Enter a valid amount.');
-    if (amt > remaining) return setMessage(`Amount exceeds remaining balance of ${formatMoney(remaining)}.`);
-
+    if (isNaN(amt) || amt <= 0) return setMessage('Enter repayment amount.');
     const newItem: LedgerItem = {
-      id: Date.now().toString(),
-      type: `Loan Repayment (${activeLoan.id})`,
-      amount: amt,
-      date: new Date().toISOString().split('T')[0],
-      status: 'PENDING ADMIN APPROVAL',
-      code: extractedCode,
-      smsMessage: repaySmsText,
-      phone: user?.phone,
+      id: Date.now().toString(), type: `Loan Repayment (${activeLoan.id})`, amount: amt,
+      date: new Date().toISOString().split('T')[0], status: 'PENDING ADMIN APPROVAL',
+      code: codeMatch[1], smsMessage: repaySmsText, phone: user?.phone,
     };
     await saveLedger([newItem, ...ledger], newItem);
-    setRepaySmsText('');
-    setRepayAmountInput('');
-    setMessage(`Repayment of ${formatMoney(amt)} submitted to Treasurer queue.`);
-    
-    await notifyAdmin('New Repayment 💰', `Loan repayment from ${user?.phone} for ${formatMoney(amt)}`);
+    setRepaySmsText(''); setRepayAmountInput('');
+    setMessage('Repayment submitted to Treasurer queue.');
   };
-
-  const parsedWithdrawAmt = parseFloat(withdrawAmountInput) || 0;
-  const currentGWFFee = calculateGWF(parsedWithdrawAmt);
-  const currentNetPayout = Math.max(0, parsedWithdrawAmt - currentGWFFee);
-
-  const packageEarnings = activeSubscriptions.reduce((sum, s) => sum + s.accumulatedBalance, 0);
 
   const formatMoney = (amount: number) => {
-    if (hideBalances) return 'KES ****';
-    const num = Number(amount) || 0;
-    return `KES ${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (hideBalances) return 'KES ••••';
+    return `KES ${(Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
-  const displayLedger = ledger
-    .filter(item => {
-      if (isReviewMode && (item.type.includes('Withdrawal') || item.type.includes('Loan') || item.type.includes('Sweep'))) return false;
-      if (item.status === 'FAILED' || item.status === 'REJECTED') return false;
-      return true;
-    })
-    .map(item => {
-      let cleanType = item.type.replace(/\(Net:.*?\)/gi, '').replace('Withdrawal ', 'Withdrawal').trim();
-      let cleanCode = item.code;
-      
-      if (cleanCode.length > 12 && cleanCode.includes('-')) {
-        cleanCode = cleanCode.substring(0, 8) + '...';
-      }
-
-      return { ...item, type: cleanType, code: cleanCode };
-    });
-
+  const displayLedger = ledger.filter((i) => !['FAILED', 'REJECTED'].includes(i.status));
   const recentActivity = displayLedger.slice(0, 5);
-
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  };
+  const activeLocks = ledger.filter((i) => i.type === 'Lock Savings' && i.status === 'COMPLETED');
+  const packageEarnings = activeSubscriptions.reduce((s, a) => s + a.accumulatedBalance, 0);
   const firstName = user?.name ? user.name.split(' ')[0] : 'Member';
+
+  const referralLink = `https://growpesa.co.ke?ref=${user?.referral_code || ''}`;
+  const handleShareReferral = async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: 'GrowPesa Vault', text: `Use my code ${user?.referral_code} to join GrowPesa!`, url: referralLink }); return; } catch {}
+    }
+    navigator.clipboard.writeText(referralLink);
+    showToast('success', 'Referral link copied!');
+  };
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-center p-6 max-w-md mx-auto font-sans">
-        <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 backdrop-blur-xl shadow-2xl space-y-6">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col justify-center p-6 max-w-md mx-auto">
+        <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-6 shadow-2xl space-y-6">
+          <div className="flex justify-end"><ThemeToggle /></div>
           <div className="text-center space-y-2">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 font-black text-slate-950 text-2xl shadow-lg shadow-emerald-500/20">
-              GP
-            </div>
-            <h1 className="text-2xl font-black tracking-tight text-white">
-              Grow<span className="text-emerald-400">Pesa</span> Vault
-            </h1>
-            <p className="text-xs text-slate-400">
-              {authMode === 'login' ? 'Welcome back. Please log in.' : 'Create your savings account.'}
-            </p>
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 font-black text-slate-950 text-2xl">GP</div>
+            <h1 className="text-2xl font-black">Grow<span className="text-emerald-500">Pesa</span> Vault</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{authMode === 'login' ? 'Welcome back. Log in.' : 'Create your account.'}</p>
           </div>
-
-          {message && (
-            <div className="p-3 bg-amber-500/20 border border-amber-500/30 rounded-xl text-amber-300 text-xs font-semibold leading-relaxed text-center">
-              {message}
-            </div>
-          )}
-
-          {authError && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/30 rounded-xl text-rose-300 text-xs font-semibold leading-relaxed">
-              {authError}
-            </div>
-          )}
-
+          {authError && <div className="p-3 bg-rose-500/20 border border-rose-500/30 rounded-xl text-rose-500 text-xs font-semibold">{authError}</div>}
           {authMode === 'login' ? (
-            <form onSubmit={handleLogin} className="space-y-4" autoComplete="off">
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">M-Pesa Phone Number</label>
-                <input
-                  type="text"
-                  value={loginPhone}
-                  onChange={(e) => setLoginPhone(e.target.value)}
-                  placeholder="0712XXXXXX"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500"
-                  autoComplete="off"
-                  required
-                />
+            <form onSubmit={handleLogin} className="space-y-4">
+              <input type="text" value={loginPhone} onChange={(e) => setLoginPhone(e.target.value)} placeholder="0712XXXXXX" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-sm font-bold" required />
+              <div className="relative">
+                <input type={showLoginPin ? 'text' : 'password'} maxLength={4} value={loginPin} onChange={(e) => setLoginPin(e.target.value)} placeholder="****" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-center text-lg font-bold tracking-widest" required />
+                <button type="button" onClick={() => setShowLoginPin(!showLoginPin)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">{showLoginPin ? '👁️' : '🙈'}</button>
               </div>
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Security PIN (4 Digits)</label>
-                <div className="relative">
-                  <input
-                    type={showLoginPin ? "text" : "password"}
-                    maxLength={4}
-                    value={loginPin}
-                    onChange={(e) => setLoginPin(e.target.value)}
-                    placeholder="****"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500 tracking-widest text-center text-lg"
-                    autoComplete="new-password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowLoginPin(!showLoginPin)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                  >
-                    {showLoginPin ? '👁️' : '🙈'}
-                  </button>
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm shadow-lg hover:bg-emerald-400 transition cursor-pointer mt-2 disabled:opacity-50"
-              >
-                {loading ? 'Authenticating...' : 'Log In'}
-              </button>
-
+              <button type="submit" disabled={loading} className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm">{loading ? 'Authenticating...' : 'Log In'}</button>
               {bioSupported && hasSavedBio && (
-                <button
-                  type="button"
-                  onClick={handleBiometricLogin}
-                  disabled={loading}
-                  className="w-full py-3.5 bg-slate-800 text-sky-400 font-black rounded-xl text-sm border border-sky-500/30 shadow-lg hover:bg-slate-700 transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  <span className="text-xl">🫆</span>
-                  {loading ? 'Verifying...' : 'Login with Biometrics'}
-                </button>
+                <button type="button" onClick={handleBiometricLogin} className="w-full py-3.5 bg-slate-200 dark:bg-slate-800 text-sky-500 font-black rounded-xl text-sm">Login with Biometrics</button>
               )}
-
-              <div className="text-center pt-2">
-                <button type="button" onClick={() => { setAuthMode('signup'); setAuthError(null); setMessage(null); }} className="text-xs text-emerald-400 font-bold hover:underline">
-                  Don't have an account? Sign Up
-                </button>
-              </div>
+              <div className="text-center"><button type="button" onClick={() => setAuthMode('signup')} className="text-xs text-emerald-500 font-bold">Don't have an account? Sign Up</button></div>
             </form>
           ) : (
-            <form onSubmit={handleSignUp} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Full Name</label>
-                <input
-                  type="text"
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder="John Doe"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">M-Pesa Phone Number</label>
-                <input
-                  type="text"
-                  value={regPhone}
-                  onChange={(e) => setRegPhone(e.target.value)}
-                  placeholder="0712XXXXXX"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500"
-                  required
-                />
-              </div>
+            <form onSubmit={handleSignUp} className="space-y-3">
+              <input type="text" value={regName} onChange={(e) => setRegName(e.target.value)} placeholder="Full Name" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-sm font-bold" required />
+              <input type="text" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} placeholder="0712XXXXXX" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-sm font-bold" required />
               <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">PIN (4 Digits)</label>
-                  <div className="relative">
-                    <input
-                      type={showRegPin ? "text" : "password"}
-                      maxLength={4}
-                      value={regPin}
-                      onChange={(e) => setRegPin(e.target.value)}
-                      placeholder="****"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500 tracking-widest text-center text-lg"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowRegPin(!showRegPin)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                    >
-                      {showRegPin ? '👁️' : '🙈'}
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Confirm PIN</label>
-                  <div className="relative">
-                    <input
-                      type={showConfirmPin ? "text" : "password"}
-                      maxLength={4}
-                      value={regConfirmPin}
-                      onChange={(e) => setRegConfirmPin(e.target.value)}
-                      placeholder="****"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500 tracking-widest text-center text-lg"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPin(!showConfirmPin)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                    >
-                      {showConfirmPin ? '👁️' : '🙈'}
-                    </button>
-                  </div>
-                </div>
+                <input type="password" maxLength={4} value={regPin} onChange={(e) => setRegPin(e.target.value)} placeholder="PIN" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-3 text-center text-sm font-bold" required />
+                <input type="password" maxLength={4} value={regConfirmPin} onChange={(e) => setRegConfirmPin(e.target.value)} placeholder="Confirm" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-3 text-center text-sm font-bold" required />
               </div>
-
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Referral Code (Optional)</label>
-                <input
-                  type="text"
-                  value={regReferral}
-                  onChange={(e) => setRegReferral(e.target.value)}
-                  placeholder="e.g. 123-ABC"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="adultCheck"
-                  checked={regIsAdult}
-                  onChange={(e) => setRegIsAdult(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
-                />
-                <label htmlFor="adultCheck" className="text-xs text-slate-300">I confirm I am 18 years or older</label>
-              </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm shadow-lg hover:bg-emerald-400 transition cursor-pointer mt-2 disabled:opacity-50"
-              >
-                {loading ? 'Creating Account...' : 'Sign Up'}
-              </button>
-
-              <div className="text-center pt-2">
-                <button type="button" onClick={() => { setAuthMode('login'); setAuthError(null); setMessage(null); }} className="text-xs text-emerald-400 font-bold hover:underline">
-                  Already have an account? Log In
-                </button>
-              </div>
+              <input type="text" value={regReferral} onChange={(e) => setRegReferral(e.target.value)} placeholder="Referral Code (Optional)" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-sm font-bold" />
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={regIsAdult} onChange={(e) => setRegIsAdult(e.target.checked)} /> I am 18+</label>
+              <button type="submit" disabled={loading} className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm">{loading ? 'Creating...' : 'Sign Up'}</button>
+              <div className="text-center"><button type="button" onClick={() => setAuthMode('login')} className="text-xs text-emerald-500 font-bold">Already have an account? Log In</button></div>
             </form>
           )}
         </div>
@@ -1861,1209 +1025,541 @@ export default function DashboardPage() {
     );
   }
 
-  const referralLink = `https://growpesa.co.ke?ref=${user!.referral_code}`;
-  const shareMessage = `Join me on GrowPesa and let's grow our wealth together! Use my code ${user!.referral_code} to sign up and get started. ${referralLink}`;
-
-  const handleShareReferral = async () => {
-    const shareData = {
-      title: 'Join GrowPesa Vault',
-      text: shareMessage,
-      url: referralLink,
-    };
-
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (err) {
-        console.log('Error sharing', err);
-      }
-    } else {
-      navigator.clipboard.writeText(referralLink);
-      setMessage('Referral link copied to clipboard!');
-    }
-  };
-
-  const availableTabs = isReviewMode 
-    ? (['overview'] as const)
-    : (['overview', 'packages', 'lock', 'withdraw', 'loans'] as const);
-
-  const activeLocks = ledger.filter(item => 
-    item.type === 'Lock Savings' && item.status === 'COMPLETED'
-  );
-
-  const showGettingStarted = mainPool === 0 && activeSubscriptions.length === 0;
-
   return (
-    <div className="min-h-screen bg-slate-950 text-white p-4 max-w-md mx-auto space-y-4 font-sans pb-24 relative">
-      
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white p-4 max-w-md mx-auto space-y-4 pb-24 relative transition-colors">
       {toast && (
-        <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-sm p-3 rounded-xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-top-4 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>
+        <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-sm p-3 rounded-xl shadow-2xl flex items-center gap-3 ${toast.type === 'success' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>
           {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <X className="w-5 h-5 shrink-0" />}
           <p className="text-sm font-bold flex-1">{toast.message}</p>
-          <button onClick={() => setToast(null)} className="opacity-70 hover:opacity-100"><X className="w-4 h-4" /></button>
+          <button onClick={() => setToast(null)}><X className="w-4 h-4" /></button>
         </div>
       )}
 
       {!isReviewMode && <InstallPrompt />}
 
-      {/* HEADER */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 backdrop-blur-md shadow-xl flex items-center justify-between">
+      {/* M-PESA STYLE TOP HEADER */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button onClick={() => setShowAvatarModal(true)} className="relative group">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500 overflow-hidden flex items-center justify-center font-black text-slate-950 text-lg shadow-md shadow-emerald-500/20 border border-emerald-400">
-              {user.avatar_url ? (
-                <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
-              ) : (
-                'GP'
-              )}
+          <button onClick={() => setShowAvatarModal(true)} className="relative">
+            <div className="w-11 h-11 rounded-full bg-emerald-500 overflow-hidden flex items-center justify-center font-black text-slate-950 border-2 border-emerald-400">
+              {user.avatar_url ? <img src={user.avatar_url} alt="Avatar" className="w-full h-full object-cover" /> : firstName[0]}
             </div>
-            <div className="absolute -bottom-1 -right-1 bg-slate-900 text-white p-1 rounded-full border border-slate-700 shadow-md">
+            <div className="absolute -bottom-0.5 -right-0.5 bg-slate-900 dark:bg-slate-800 text-white p-1 rounded-full border border-slate-300 dark:border-slate-700">
               <Camera className="w-2.5 h-2.5" />
             </div>
           </button>
           <div>
-            <h1 className="text-sm font-bold tracking-tight text-white">
-              {getGreeting()}, <span className="text-emerald-400">{firstName}</span>
-            </h1>
-            <p className="text-[10px] text-slate-400 font-medium mt-0.5">GrowPesa Member</p>
+            <h1 className="text-sm font-bold">Good day, <span className="text-emerald-500">{firstName}</span> 👋</h1>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">{user.phone}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setHideBalances(!hideBalances)}
-            className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition border border-slate-700"
-          >
-            {hideBalances ? '🙈' : '👁️'}
+        <div className="flex items-center gap-1.5">
+          <ThemeToggle />
+          <button onClick={() => setHideBalances(!hideBalances)} className="p-2 bg-slate-200 dark:bg-slate-800 rounded-lg border border-slate-300 dark:border-slate-700">
+            {hideBalances ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
-          <button
-            onClick={() => setShowSettings(true)}
-            className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition border border-slate-700"
-          >
+          <button onClick={() => setShowSettings(true)} className="p-2 bg-slate-200 dark:bg-slate-800 rounded-lg border border-slate-300 dark:border-slate-700">
             <Settings className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* AVATAR MODAL */}
-      {showAvatarModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative text-center">
-            <button onClick={() => setShowAvatarModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
-            <h3 className="text-lg font-black text-white mb-4">Profile Picture</h3>
-            
-            <div className="w-32 h-32 mx-auto rounded-full overflow-hidden border-4 border-slate-800 mb-6 bg-slate-950 flex items-center justify-center">
-               {user.avatar_url ? (
-                 <img src={user.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
-               ) : (
-                 <span className="text-4xl text-slate-600 font-black">GP</span>
-               )}
+      {message && (
+        <div className="p-3 bg-amber-500/20 border border-amber-500/30 rounded-xl text-amber-600 dark:text-amber-300 text-xs font-semibold flex justify-between">
+          <span>{message}</span>
+          <button onClick={() => setMessage(null)}>✕</button>
+        </div>
+      )}
+
+      {/* SUBVIEW HEADER WHEN NOT ON HOME */}
+      {activeView !== 'home' && (
+        <div className="flex items-center gap-2">
+          <button onClick={() => setActiveView('home')} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold flex items-center gap-1.5">
+            <ArrowLeft className="w-4 h-4" /> Back to Home
+          </button>
+          <span className="text-xs font-black uppercase tracking-wider text-emerald-500">
+            {activeView === 'vault' ? 'Vault & Locks' : activeView === 'withdraw' ? 'Withdraw' : activeView === 'loans' ? 'Loans' : activeView === 'packages' ? 'Packages' : activeView.toUpperCase()}
+          </span>
+        </div>
+      )}
+
+      {/* ================= HOME VIEW ================= */}
+      {activeView === 'home' && (
+        <div className="space-y-4">
+          <div className="rounded-3xl bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg relative overflow-hidden">
+            <div className="flex justify-between items-start">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-100">GrowPesa Savings Balance</p>
+                <h2 className="text-3xl font-black mt-1">{formatMoney(mainPool)}</h2>
+              </div>
+              <span className="text-[10px] font-black bg-white/20 px-2.5 py-1 rounded-lg uppercase">Stage {currentStage} · {stageName}</span>
             </div>
+            <div className="grid grid-cols-2 gap-2 mt-4">
+              <button onClick={() => setIsDepositOpen(!isDepositOpen)} className="py-2.5 bg-white text-emerald-900 font-black rounded-xl text-xs flex items-center justify-center gap-1">
+                <PlusCircle className="w-4 h-4" /> {isDepositOpen ? 'Close Deposit' : 'Deposit Funds'}
+              </button>
+              <button onClick={() => setActiveView('withdraw')} className="py-2.5 bg-emerald-900/40 border border-white/20 text-white font-bold rounded-xl text-xs">
+                Withdraw
+              </button>
+            </div>
+          </div>
 
-            <div className="space-y-3">
-              <label className="w-full py-3 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm hover:bg-emerald-400 transition cursor-pointer flex items-center justify-center gap-2">
-                {isUploadingAvatar ? <span className="animate-spin h-4 w-4 border-2 border-slate-950 border-t-transparent rounded-full" /> : <Camera className="w-4 h-4" />}
-                {isUploadingAvatar ? 'Uploading...' : user.avatar_url ? 'Change Photo' : 'Upload Photo'}
-                <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={isUploadingAvatar} />
-              </label>
-
-              {user.avatar_url && (
-                <button onClick={handleDeleteAvatar} className="w-full py-3 bg-rose-500/20 text-rose-400 font-bold rounded-xl text-sm hover:bg-rose-500/30 transition flex items-center justify-center gap-2">
-                  <Trash2 className="w-4 h-4" /> Remove Photo
-                </button>
+          {isDepositOpen && (
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+              {!showManualDeposit ? (
+                <>
+                  <input type="text" value={phoneInput} onChange={(e) => setPhoneInput(e.target.value)} placeholder="M-Pesa Number (0712...)" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold" disabled={isPushing} />
+                  <input type="number" value={depositAmountInput} onChange={(e) => setDepositAmountInput(e.target.value)} placeholder="Amount (KES)" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold" disabled={isPushing} />
+                  <button onClick={handleDeposit} disabled={isPushing || !depositAmountInput} className="w-full py-3 bg-emerald-500 text-slate-950 font-black rounded-xl text-xs">
+                    {isPushing ? 'Waiting for M-Pesa PIN...' : '⚡ Push to Phone'}
+                  </button>
+                  <button onClick={() => setShowManualDeposit(true)} className="w-full text-[10px] text-slate-500 underline font-bold">STK failed? Paste M-Pesa SMS manually</button>
+                </>
+              ) : (
+                <>
+                  <textarea value={manualSmsText} onChange={(e) => setManualSmsText(e.target.value)} placeholder="Paste full M-Pesa SMS here..." className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-xs h-20" />
+                  <button onClick={handleDirectSmsSubmit} className="w-full py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-xs">Submit Confirmation</button>
+                  <button onClick={() => setShowManualDeposit(false)} className="w-full text-[10px] text-emerald-500 font-bold">← Back to Auto STK</button>
+                </>
               )}
             </div>
+          )}
+
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+            <p className="text-xs font-black uppercase tracking-wider text-slate-500 mb-3">Quick Actions</p>
+            <div className="grid grid-cols-4 gap-3 text-center">
+              <button onClick={() => setIsDepositOpen(true)} className="flex flex-col items-center gap-1.5">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center"><PlusCircle className="w-5 h-5" /></div>
+                <span className="text-[10px] font-bold">Deposit</span>
+              </button>
+              <button onClick={() => setActiveView('withdraw')} className="flex flex-col items-center gap-1.5">
+                <div className="w-11 h-11 rounded-2xl bg-blue-500/15 text-blue-500 flex items-center justify-center"><Landmark className="w-5 h-5" /></div>
+                <span className="text-[10px] font-bold">Withdraw</span>
+              </button>
+              <button onClick={() => setActiveView('vault')} className="flex flex-col items-center gap-1.5">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><Lock className="w-5 h-5" /></div>
+                <span className="text-[10px] font-bold">Vault</span>
+              </button>
+              <button onClick={() => setActiveView('loans')} className="flex flex-col items-center gap-1.5">
+                <div className="w-11 h-11 rounded-2xl bg-purple-500/15 text-purple-500 flex items-center justify-center"><TrendingUp className="w-5 h-5" /></div>
+                <span className="text-[10px] font-bold">Loans</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-black uppercase tracking-wider text-slate-500 px-1">GrowPesa Ecosystem</p>
+            <div className="grid grid-cols-3 gap-2">
+              <button onClick={() => setActiveView('okoa')} className="p-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-700 text-white text-left shadow-md">
+                <Wallet className="w-5 h-5 mb-2" />
+                <p className="text-xs font-black">Okoa Comrade</p>
+                <p className="text-[9px] text-indigo-200 mt-0.5">Creator Tips</p>
+              </button>
+              <button onClick={() => setActiveView('casino')} className="p-3 rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 text-white text-left shadow-md">
+                <Gamepad2 className="w-5 h-5 mb-2" />
+                <p className="text-xs font-black">Casino</p>
+                <p className="text-[9px] text-rose-200 mt-0.5">Crash & Mines</p>
+              </button>
+              <button onClick={() => setActiveView('matchlab')} className="p-3 rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 text-white text-left shadow-md">
+                <Heart className="w-5 h-5 mb-2" />
+                <p className="text-xs font-black">MatchLab</p>
+                <p className="text-[9px] text-pink-200 mt-0.5">Mutual Dating</p>
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+            <div className="flex justify-between items-center">
+              <div>
+                <p className="text-xs font-black uppercase text-slate-500">My Packages</p>
+                <p className="text-lg font-black text-purple-600 dark:text-purple-400">{formatMoney(packageEarnings)} <span className="text-[10px] font-bold text-slate-400">Total Growth</span></p>
+              </div>
+              <button onClick={() => setActiveView('packages')} className="text-xs font-bold text-emerald-500 flex items-center">
+                Manage ({activeSubscriptions.length}) <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
+            <div className="flex justify-between items-center">
+              <p className="text-xs font-black uppercase text-slate-500">Recent Activity</p>
+              {displayLedger.length > 5 && (
+                <button onClick={() => setShowAllActivity(true)} className="text-[10px] font-bold text-amber-500">View All</button>
+              )}
+            </div>
+            {recentActivity.length === 0 ? (
+              <p className="text-xs text-slate-400 py-3 text-center">No transactions yet.</p>
+            ) : (
+              recentActivity.map((item) => (
+                <div key={item.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="flex justify-between items-center">
+                    <div className="max-w-[65%]">
+                      <p className="font-bold text-xs truncate">{item.type}</p>
+                      <p className="text-[9px] text-slate-400">{item.date} · {item.code.slice(0, 10)}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`font-black text-xs ${item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') ? 'text-emerald-500' : 'text-rose-500'}`}>
+                        {item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') ? '+' : '-'}{formatMoney(item.amount)}
+                      </p>
+                      <p className="text-[9px] font-bold text-slate-400">{item.status}</p>
+                    </div>
+                  </div>
+                  {(item.status.includes('TIMEOUT') || item.status === 'PENDING PIN') && activeSmsInputId !== item.id && (
+                    <button onClick={() => setActiveSmsInputId(item.id)} className="w-full py-1 bg-amber-500/15 text-amber-500 rounded text-[9px] font-bold">Paste M-Pesa SMS</button>
+                  )}
+                  {activeSmsInputId === item.id && (
+                    <div className="space-y-1.5 pt-1">
+                      <textarea value={pastedSmsText} onChange={(e) => setPastedSmsText(e.target.value)} placeholder="Paste M-Pesa SMS..." className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded p-2 text-[10px] h-12" />
+                      <div className="flex gap-1.5">
+                        <button onClick={() => handleSubmitSmsForApproval(item.id)} className="flex-1 py-1 bg-emerald-500 text-slate-950 font-bold rounded text-[9px]">Submit</button>
+                        <button onClick={() => setActiveSmsInputId(null)} className="px-2 py-1 bg-slate-200 dark:bg-slate-800 rounded text-[9px]">Cancel</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================= PACKAGES VIEW ================= */}
+      {activeView === 'packages' && (
+        <div className="space-y-4">
+          {activeSubscriptions.map((sub) => {
+            const tier = PACKAGE_TIERS.find((t) => t.id === sub.tierId);
+            if (!tier) return null;
+            const isExpired = todayStr && todayStr >= sub.endDate;
+            return (
+              <div key={sub.tierId} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <div className="flex justify-between items-center">
+                  <div className="flex items-center gap-2">
+                    <span className="text-3xl">{tier.icon}</span>
+                    <div>
+                      <p className="font-black text-sm">{tier.name}</p>
+                      <p className="text-[10px] text-slate-400">Ends: {sub.endDate}</p>
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-black px-2 py-1 rounded ${isExpired ? 'bg-rose-500/20 text-rose-500' : 'bg-emerald-500/20 text-emerald-500'}`}>
+                    {isExpired ? 'Matured' : 'Active'}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs font-bold bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl">
+                  <span>Earned: <span className="text-emerald-500">{formatMoney(sub.accumulatedBalance)}</span></span>
+                  <span className="text-slate-400">+{formatMoney(tier.dailyLimit)}/d</span>
+                </div>
+                <button onClick={() => handleSweepSub(sub.tierId)} disabled={sub.accumulatedBalance <= 0} className="w-full py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-xs disabled:opacity-50">
+                  {isExpired ? 'Claim & Close Package 🎉' : 'Sweep to Vault 🚀'}
+                </button>
+              </div>
+            );
+          })}
+
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+            <p className="font-black text-xs uppercase text-slate-500 mb-2">Available Tiers</p>
+            {PACKAGE_TIERS.map((tier) => {
+              const isSub = activeSubscriptions.some((s) => s.tierId === tier.id);
+              return (
+                <div key={tier.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-2xl">{tier.icon}</span>
+                    <div>
+                      <p className="font-bold text-xs">{tier.name}</p>
+                      <p className="text-[10px] text-slate-400">Entry: {formatMoney(tier.entry)} · {tier.lockDays + 3} Days</p>
+                    </div>
+                  </div>
+                  {isSub ? <span className="text-[10px] font-bold text-slate-400">Joined</span> : (
+                    <button onClick={() => handleSubscribeTier(tier.id)} className="px-3 py-1.5 bg-emerald-500 text-slate-950 font-black rounded-lg text-[10px]">Join</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ================= VAULT VIEW ================= */}
+      {activeView === 'vault' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <p className="font-black text-sm">🔒 Lock Savings (Min 30 days · 5% APY)</p>
+            <input type="number" value={lockAmountInput} onChange={(e) => setLockAmountInput(e.target.value)} placeholder="Amount to lock (KES)" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold" />
+            <input type="date" value={lockDateInput} min={new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]} onChange={(e) => setLockDateInput(e.target.value)} className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold" />
+            <button onClick={handleCreateLock} disabled={!lockAmountInput || !lockDateInput} className="w-full py-3 bg-blue-600 text-white font-black rounded-xl text-xs disabled:opacity-50">Lock Funds</button>
+            <p className="text-[10px] text-slate-400 text-center">Available: {formatMoney(mainPool)}</p>
+          </div>
+
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+            <p className="font-black text-xs uppercase text-slate-500">Active Locks</p>
+            {activeLocks.length === 0 ? <p className="text-xs text-slate-400 py-3 text-center">No active locks.</p> : activeLocks.map((lock) => {
+              let meta: any = {};
+              try { meta = JSON.parse(lock.smsMessage || lock.sms_message || '{}'); } catch {}
+              const unlockStr = meta.unlockDate || lock.date;
+              const isMatured = new Date() >= new Date(unlockStr);
+              return (
+                <div key={lock.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+                  <div>
+                    <p className="font-black text-sm">{formatMoney(lock.amount)}</p>
+                    <p className="text-[10px] text-slate-400">Unlocks: {unlockStr}</p>
+                  </div>
+                  {isMatured ? (
+                    <button onClick={() => handleClaimMaturedLock(lock)} className="px-3 py-1.5 bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs">Claim</button>
+                  ) : (
+                    <button onClick={() => handleEmergencyUnlock(lock)} className="px-3 py-1.5 bg-rose-500/20 text-rose-500 font-bold rounded-lg text-[10px]">Emergency Unlock</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ================= WITHDRAW VIEW ================= */}
+      {activeView === 'withdraw' && (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="flex justify-between items-center">
+            <h3 className="font-black text-lg">Withdraw to M-Pesa</h3>
+            <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-500">Bal: {formatMoney(mainPool)}</span>
+          </div>
+          <input type="number" value={withdrawAmountInput} onChange={(e) => setWithdrawAmountInput(e.target.value)} placeholder="Amount (Min KES 50)" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-lg font-black" />
+          <button onClick={handleWithdraw} disabled={hasUnpaidLoan || !withdrawAmountInput} className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm disabled:opacity-50">
+            {hasUnpaidLoan ? 'Clear Active Loan First' : 'Request Payout'}
+          </button>
+        </div>
+      )}
+
+      {/* ================= LOANS VIEW ================= */}
+      {activeView === 'loans' && (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="flex justify-between items-center">
+            <h3 className="font-black text-lg">Loan Engine</h3>
+            <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-500">Stage {currentStage} · {stageName}</span>
+          </div>
+
+          {activeLoan ? (
+            <div className="space-y-3 bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex justify-between text-xs font-bold">
+                <span>Ref: {activeLoan.id}</span>
+                <span className="text-emerald-500">{activeLoan.status}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                <div className="p-2 bg-white dark:bg-slate-900 rounded-lg"><p className="text-slate-400">Total Repay</p><p className="font-black">{formatMoney(activeLoan.totalRepay)}</p></div>
+                <div className="p-2 bg-white dark:bg-slate-900 rounded-lg"><p className="text-slate-400">Remaining</p><p className="font-black text-rose-500">{formatMoney(activeLoan.totalRepay - activeLoan.amountPaid)}</p></div>
+              </div>
+
+              {activeLoan.status !== 'PENDING ADMIN APPROVAL' && (
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <input type="number" value={repayAmountInput} onChange={(e) => setRepayAmountInput(e.target.value)} placeholder="Repayment Amount (KES)" className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button onClick={handleRepaySTK} className="py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-xs">Pay via STK</button>
+                    <button onClick={() => setRepayMode(repayMode === 'stk' ? 'sms' : 'stk')} className="py-2.5 bg-slate-200 dark:bg-slate-800 font-bold rounded-xl text-xs">{repayMode === 'stk' ? 'Switch to SMS' : 'Switch to STK'}</button>
+                  </div>
+                  {repayMode === 'sms' && (
+                    <div className="space-y-2">
+                      <textarea value={repaySmsText} onChange={(e) => setRepaySmsText(e.target.value)} placeholder="Paste M-Pesa SMS..." className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-xs h-16" />
+                      <button onClick={handleRepaySMS} className="w-full py-2 bg-emerald-500 text-slate-950 font-black rounded-lg text-xs">Submit SMS</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <input type="number" value={loanAmountInput} onChange={(e) => setLoanAmountInput(e.target.value)} placeholder="Loan Amount (Min 500)" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-lg font-black" />
+              <div className="grid grid-cols-3 gap-2">
+                {[1, 2, 4].map((w) => (
+                  <button key={w} onClick={() => setLoanTermWeeks(w)} className={`py-2 rounded-xl text-xs font-bold border ${loanTermWeeks === w ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'}`}>
+                    {w}W ({w === 1 ? '5%' : w === 2 ? '10%' : '20%'})
+                  </button>
+                ))}
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between text-xs font-bold">
+                <span>Total Repayment</span>
+                <span className="text-emerald-500">{formatMoney(totalLoanRepay)}</span>
+              </div>
+              <button onClick={handleApplyLoan} disabled={!meetsBaseEligibility || parsedLoanAmt < 500 || parsedLoanAmt > calculatedMaxLimit} className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm disabled:opacity-50">
+                {meetsBaseEligibility ? `Apply for ${formatMoney(parsedLoanAmt)}` : 'Locked (4 weeks + KES 400 deposited)'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= OKOA MODULE VIEW ================= */}
+      {activeView === 'okoa' && (
+        <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-700 p-6 text-white space-y-4 shadow-lg">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-white/20 rounded-2xl"><Wallet className="w-7 h-7" /></div>
+            <div>
+              <h3 className="font-black text-xl">Okoa Comrade</h3>
+              <p className="text-xs text-indigo-100">Turn your audience into your income.</p>
+            </div>
+          </div>
+          <p className="text-xs text-indigo-100 leading-relaxed">
+            Accept M-Pesa tips from fans with 100% credited to your pool balance. Create your link or manage your creator wallet.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <a href="/okoa" className="py-3 bg-white text-indigo-900 font-black rounded-xl text-xs text-center">Open Creator Dashboard</a>
+            <a href="/okoa" className="py-3 bg-indigo-900/40 border border-white/20 font-bold rounded-xl text-xs text-center">Create Tipping Link</a>
+          </div>
+        </div>
+      )}
+
+      {/* ================= CASINO MODULE VIEW ================= */}
+      {activeView === 'casino' && (
+        <div className="rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 p-6 text-white space-y-4 shadow-lg">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-white/20 rounded-2xl"><Gamepad2 className="w-7 h-7" /></div>
+              <div>
+                <h3 className="font-black text-xl">GrowPesa Casino</h3>
+                <p className="text-xs text-rose-100">Crash & Mines</p>
+              </div>
+            </div>
+            <span className="text-[10px] font-black bg-white/20 px-2.5 py-1 rounded-lg uppercase">Isolated Wallet</span>
+          </div>
+          <div className="bg-black/30 p-3 rounded-xl flex justify-between items-center text-xs font-bold">
+            <span>Game Balance</span>
+            <span>{formatMoney(user.gambling_balance || 0)}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="p-3 bg-white/10 rounded-xl text-center">
+              <p className="font-black text-sm">🚀 Crash</p>
+              <p className="text-[10px] text-rose-100 mt-1">Coming in Phase 3</p>
+            </div>
+            <div className="p-3 bg-white/10 rounded-xl text-center">
+              <p className="font-black text-sm">💣 Mines</p>
+              <p className="text-[10px] text-rose-100 mt-1">Coming in Phase 3</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MATCHLAB MODULE VIEW ================= */}
+      {activeView === 'matchlab' && (
+        <div className="rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 p-6 text-white space-y-4 shadow-lg">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-white/20 rounded-2xl"><Heart className="w-7 h-7" /></div>
+            <div>
+              <h3 className="font-black text-xl">MatchLab</h3>
+              <p className="text-xs text-pink-100">Two-sided consent dating.</p>
+            </div>
+          </div>
+          <p className="text-xs text-pink-100 leading-relaxed">
+            Only see people who meet your criteria AND whose criteria you meet. Conversations unlock only when both tap Connect.
+          </p>
+          <div className="p-3 bg-black/20 rounded-xl text-center text-xs font-bold">
+            MatchLab module coming in Phase 5
+          </div>
+        </div>
+      )}
+
+      {/* AVATAR MODAL */}
+      {showAvatarModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-sm p-6 text-center relative">
+            <button onClick={() => setShowAvatarModal(false)} className="absolute top-4 right-4"><X className="w-5 h-5" /></button>
+            <h3 className="font-black text-lg mb-4">Profile Picture</h3>
+            <div className="w-28 h-28 mx-auto rounded-full overflow-hidden border-4 border-slate-300 dark:border-slate-800 mb-5 bg-slate-100 dark:bg-slate-950 flex items-center justify-center">
+              {user.avatar_url ? <img src={user.avatar_url} alt="Avatar" className="w-full h-full object-cover" /> : <span className="text-3xl font-black text-slate-400">{firstName[0]}</span>}
+            </div>
+            <label className="w-full py-3 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm cursor-pointer flex items-center justify-center gap-2">
+              {isUploadingAvatar ? 'Uploading...' : user.avatar_url ? 'Change Photo' : 'Upload Photo'}
+              <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={isUploadingAvatar} />
+            </label>
+            {user.avatar_url && (
+              <button onClick={handleDeleteAvatar} className="w-full mt-2 py-2.5 bg-rose-500/20 text-rose-500 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5">
+                <Trash2 className="w-4 h-4" /> Remove Photo
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {/* SETTINGS MODAL */}
       {showSettings && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden flex flex-col">
-            <div className="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
-              <h3 className="font-bold text-white flex items-center gap-2"><Settings className="w-4 h-4"/> Account Settings</h3>
-              <button onClick={() => setShowSettings(false)} className="text-slate-400 hover:text-white p-1">
-                <X className="w-5 h-5" />
-              </button>
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
+              <h3 className="font-bold flex items-center gap-2"><Settings className="w-4 h-4" /> Account Settings</h3>
+              <button onClick={() => setShowSettings(false)}><X className="w-5 h-5" /></button>
             </div>
-            
-            <div className="p-4 space-y-5 max-h-[70vh] overflow-y-auto">
-              
-              <div className="flex items-center gap-3 bg-slate-950 p-3 rounded-xl border border-slate-800">
-                <div className="h-10 w-10 bg-emerald-500/20 rounded-full flex items-center justify-center text-emerald-400 font-bold">
-                  {firstName[0]}
-                </div>
+            <div className="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
+              <div className="flex items-center gap-3 bg-slate-100 dark:bg-slate-950 p-3 rounded-xl">
+                <div className="h-10 w-10 bg-emerald-500/20 rounded-full flex items-center justify-center text-emerald-500 font-bold">{firstName[0]}</div>
                 <div>
-                  <p className="font-bold text-sm text-white">{user.name}</p>
+                  <p className="font-bold text-sm">{user.name}</p>
                   <p className="text-[10px] text-slate-400">{user.phone}</p>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">Notifications</p>
-                <div className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
-                  <div className="flex items-center gap-2 text-sm font-bold text-slate-300">
-                    <Bell className="w-4 h-4 text-emerald-400"/> Push Alerts
-                  </div>
-                  {notifGranted ? (
-                    <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-1 rounded">Active</span>
-                  ) : (
-                    <button onClick={handleEnableNotifications} className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-1 rounded hover:bg-amber-500/20">
-                      Enable
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">Referral Program</p>
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
-                  <p className="text-[10px] text-emerald-400 font-bold mb-1">
-                    Earn up to KES 50 per successful referral!
-                  </p>
-                  <div className="flex items-center justify-between">
-                    <p className="text-[10px] text-slate-400 font-medium">Your Code</p>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-black text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">
-                        {user.referral_code || '---'}
-                      </span>
-                      <button 
-                        onClick={() => {
-                          navigator.clipboard.writeText(user.referral_code || '');
-                          showToast('success', 'Referral code copied!');
-                        }}
-                        className="p-1 bg-slate-800 hover:bg-slate-700 rounded-md transition"
-                      >
-                        <Copy className="w-3 h-3 text-slate-300" />
-                      </button>
-                    </div>
-                  </div>
-                  <button onClick={handleShareReferral} className="w-full py-1.5 bg-indigo-500/20 text-indigo-300 font-bold rounded-lg text-[10px] hover:bg-indigo-500/30 transition">
-                    Share Invite Link
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">Security</p>
-                
-                {bioSupported && (
-                  <div className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800">
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-300">
-                      <Fingerprint className="w-4 h-4 text-sky-400"/> Biometric Login
-                    </div>
-                    <button 
-                      onClick={async () => {
-                        if (bioEnabled) {
-                          disableBiometrics();
-                          setHasSavedBio(false);
-                          localStorage.removeItem('growpesa_bio_phone');
-                        } else {
-                          const success = await enableBiometrics(user.phone);
-                          if (success) {
-                            localStorage.setItem('growpesa_bio_phone', user.phone);
-                            setHasSavedBio(true);
-                            showToast('success', 'Biometrics enabled!');
-                          } else {
-                            showToast('error', 'Failed to enable biometrics.');
-                          }
-                        }
-                      }} 
-                      className={`text-[10px] font-bold px-2 py-1 rounded ${bioEnabled ? 'text-emerald-500 bg-emerald-500/10' : 'text-sky-400 bg-sky-500/10'}`}
-                    >
-                      {bioEnabled ? 'Active' : 'Setup'}
-                    </button>
-                  </div>
+              <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-950 p-3 rounded-xl">
+                <span className="text-sm font-bold flex items-center gap-2"><Bell className="w-4 h-4 text-emerald-500" /> Push Alerts</span>
+                {notifGranted ? <span className="text-[10px] font-bold text-emerald-500">Active</span> : (
+                  <button onClick={handleEnableNotifications} className="text-[10px] font-bold text-amber-500 bg-amber-500/10 px-2 py-1 rounded">Enable</button>
                 )}
+              </div>
 
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-slate-300">
-                    <Shield className="w-4 h-4 text-amber-400"/> Change Security PIN
+              <div className="bg-slate-100 dark:bg-slate-950 p-3 rounded-xl space-y-2">
+                <p className="text-[10px] text-emerald-500 font-bold">Earn up to KES 50 per referral!</p>
+                <div className="flex justify-between items-center">
+                  <span className="text-xs text-slate-400">Your Code</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-black text-indigo-500">{user.referral_code || '---'}</span>
+                    <button onClick={() => { navigator.clipboard.writeText(user.referral_code || ''); showToast('success', 'Code copied!'); }}><Copy className="w-3.5 h-3.5" /></button>
                   </div>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type={showNewPin ? "text" : "password"}
-                        maxLength={4}
-                        value={newPin}
-                        onChange={(e) => setNewPin(e.target.value)}
-                        placeholder="New 4-digit PIN"
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white tracking-widest text-center"
-                      />
-                    </div>
-                    <button onClick={handleChangePin} className="px-3 bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs">
-                      Save
-                    </button>
-                  </div>
+                </div>
+                <button onClick={handleShareReferral} className="w-full py-1.5 bg-indigo-500/20 text-indigo-500 font-bold rounded-lg text-xs">Share Invite Link</button>
+              </div>
+
+              {bioSupported && (
+                <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-950 p-3 rounded-xl">
+                  <span className="text-sm font-bold flex items-center gap-2"><Fingerprint className="w-4 h-4 text-sky-500" /> Biometric Login</span>
+                  <button onClick={async () => {
+                    if (bioEnabled) { disableBiometrics(); setHasSavedBio(false); localStorage.removeItem('growpesa_bio_phone'); }
+                    else { const ok = await enableBiometrics(user.phone); if (ok) { localStorage.setItem('growpesa_bio_phone', user.phone); setHasSavedBio(true); showToast('success', 'Biometrics enabled!'); } }
+                  }} className="text-[10px] font-bold px-2 py-1 rounded bg-slate-200 dark:bg-slate-800">{bioEnabled ? 'Active' : 'Setup'}</button>
+                </div>
+              )}
+
+              <div className="bg-slate-100 dark:bg-slate-950 p-3 rounded-xl space-y-2">
+                <p className="text-xs font-bold flex items-center gap-2"><Shield className="w-4 h-4 text-amber-500" /> Change PIN</p>
+                <div className="flex gap-2">
+                  <input type={showNewPin ? 'text' : 'password'} maxLength={4} value={newPin} onChange={(e) => setNewPin(e.target.value)} placeholder="New 4-digit PIN" className="flex-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm text-center" />
+                  <button onClick={handleChangePin} className="px-3 bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs">Save</button>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">Community</p>
-                <a
-                  href="https://twitter.com/intent/follow?screen_name=growpesax"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between bg-slate-950 p-3 rounded-xl border border-slate-800 hover:border-slate-600 transition"
-                >
-                  <div className="flex items-center gap-2 text-sm font-bold text-slate-300">
-                    𝕏 Follow @growpesax
-                  </div>
-                  <span className="text-[10px] text-slate-500">→</span>
-                </a>
-              </div>
-
-              <button onClick={handleLogout} className="w-full py-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 font-bold rounded-xl text-sm flex items-center justify-center gap-2 hover:bg-rose-500/20 transition">
-                <LogOut className="w-4 h-4"/> Sign Out
+              <button onClick={handleLogout} className="w-full py-3 bg-rose-500/15 text-rose-500 font-bold rounded-xl text-sm flex items-center justify-center gap-2">
+                <LogOut className="w-4 h-4" /> Sign Out
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ACTIVITY FULL MODAL */}
+      {/* ALL ACTIVITY MODAL */}
       {showAllActivity && (
-        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md animate-in slide-in-from-bottom-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm shadow-2xl flex flex-col h-[80vh]">
-            <div className="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/80 rounded-t-3xl sticky top-0 z-10">
-              <h3 className="font-bold text-white">All Transactions</h3>
-              <button onClick={() => setShowAllActivity(false)} className="text-slate-400 hover:text-white p-1">
-                <X className="w-5 h-5" />
-              </button>
+        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-sm flex flex-col h-[80vh]">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
+              <h3 className="font-bold">All Transactions</h3>
+              <button onClick={() => setShowAllActivity(false)}><X className="w-5 h-5" /></button>
             </div>
-            
-            <div 
-              className="p-4 overflow-y-auto space-y-2 flex-1"
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-            >
-              <style jsx>{`
-                div::-webkit-scrollbar {
-                  display: none;
-                }
-              `}</style>
+            <div className="p-4 overflow-y-auto space-y-2 flex-1">
               {displayLedger.map((item) => (
-                <div key={item.id} className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
-                  <div className="flex justify-between items-center">
-                    <div className="max-w-[65%]">
-                      <p className="font-bold text-xs text-white truncate">{item.type}</p>
-                      <p className="text-[9px] text-slate-500 font-medium truncate">{item.date} · {item.code}</p>
-                    </div>
-                    <div className="text-right">
-                      <p
-                        className={`font-black text-[13px] ${
-                          item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Disbursement') || item.type.includes('Bonus')
-                            ? 'text-emerald-400'
-                            : 'text-rose-400'
-                        }`}
-                      >
-                        {item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Disbursement') || item.type.includes('Bonus') ? '+' : '-'}
-                        {formatMoney(item.amount)}
-                      </p>
-                      <p className={`text-[9px] font-bold ${
-                        item.status === 'COMPLETED' || item.status === 'DISBURSED' || item.status === 'APPROVED'
-                          ? 'text-emerald-500'
-                          : item.status === 'PENDING ADMIN APPROVAL' || item.status === 'PENDING PIN' || (isReviewMode && item.status.includes('ADMIN'))
-                          ? 'text-sky-400'
-                          : 'text-rose-500'
-                      }`}>
-                        {isReviewMode && item.status.includes('ADMIN') ? 'PENDING SYNC' : item.status}
-                      </p>
-                    </div>
+                <div key={item.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
+                  <div>
+                    <p className="font-bold">{item.type}</p>
+                    <p className="text-[9px] text-slate-400">{item.date} · {item.code}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-black">{formatMoney(item.amount)}</p>
+                    <p className="text-[9px] text-slate-400">{item.status}</p>
                   </div>
                 </div>
               ))}
             </div>
-          </div>
-        </div>
-      )}
-
-      {message && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-md p-3 bg-emerald-600 border border-emerald-500 rounded-xl text-white text-xs font-semibold leading-relaxed shadow-2xl flex justify-between items-start">
-          <span>{message}</span>
-          <button onClick={() => setMessage(null)} className="ml-2 font-bold hover:text-emerald-200">✕</button>
-        </div>
-      )}
-
-      <div className={`grid ${isReviewMode ? 'grid-cols-1' : 'grid-cols-5'} gap-1 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-800 text-[10px] font-semibold`}>
-        {availableTabs.map((tab) => (
-          <button
-            key={tab}
-            onClick={() => { setActiveTab(tab); setMessage(null); }}
-            className={`py-2 rounded-xl capitalize transition cursor-pointer ${
-              activeTab === tab
-                ? 'bg-emerald-500 text-slate-950 font-bold shadow-md'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-            }`}
-          >
-            {tab === 'packages' && isReviewMode ? 'Goals' : tab === 'lock' ? 'Vault' : tab}
-          </button>
-        ))}
-      </div>
-
-      {activeTab === 'overview' && (
-        <div className="space-y-4">
-          
-          {showGettingStarted && (
-            <div className="rounded-3xl bg-gradient-to-br from-indigo-900/40 to-slate-900 border border-indigo-500/30 p-5 shadow-xl relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-10">
-                <span className="text-6xl">🚀</span>
-              </div>
-              <h3 className="font-black text-lg text-white mb-1">Welcome to GrowPesa!</h3>
-              <p className="text-xs text-slate-400 mb-4">Let's get your vault started. Follow these steps:</p>
-              
-              <div className="space-y-3 relative z-10">
-                <div className="flex items-center gap-3 bg-slate-950/50 p-3 rounded-xl border border-slate-800">
-                  <div className="h-6 w-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">1</div>
-                  <p className="text-xs font-bold text-white flex-1">Make your first deposit</p>
-                  <button onClick={() => setIsDepositOpen(true)} className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded">Deposit</button>
-                </div>
-                <div className="flex items-center gap-3 bg-slate-950/50 p-3 rounded-xl border border-slate-800">
-                  <div className="h-6 w-6 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-xs">2</div>
-                  <p className="text-xs font-bold text-white flex-1">Lock funds to earn interest</p>
-                  <button onClick={() => setActiveTab('lock')} className="text-[10px] font-bold text-blue-400 bg-blue-500/10 px-2 py-1 rounded">Go to Vault</button>
-                </div>
-                <div className="flex items-center gap-3 bg-slate-950/50 p-3 rounded-xl border border-slate-800">
-                  <div className="h-6 w-6 rounded-full bg-violet-500/20 text-violet-400 flex items-center justify-center font-bold text-xs">3</div>
-                  <p className="text-xs font-bold text-white flex-1">Invite friends to earn</p>
-                  <button onClick={handleShareReferral} className="text-[10px] font-bold text-violet-400 bg-violet-500/10 px-2 py-1 rounded">Share</button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {!showGettingStarted && (
-            <div className={`grid ${isReviewMode ? 'grid-cols-2' : 'grid-cols-2'} gap-2.5`}>
-              <div className="bg-gradient-to-br from-emerald-500 to-teal-700 p-3.5 rounded-2xl text-white shadow-lg shadow-emerald-900/30">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">Tracked Balance</p>
-                <p className="text-xl font-black mt-1">{formatMoney(mainPool)}</p>
-              </div>
-              
-              {isReviewMode ? (
-                <div className="bg-gradient-to-br from-indigo-500 to-indigo-800 p-3.5 rounded-2xl text-white shadow-lg shadow-indigo-900/30">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-100">Days Active</p>
-                  <p className="text-xl font-black mt-1">{daysActive} Days</p>
-                </div>
-              ) : (
-                <>
-                  <div className="bg-gradient-to-br from-violet-600 to-purple-800 p-3.5 rounded-2xl text-white shadow-lg shadow-violet-900/30 relative">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-violet-100">Total Growth</p>
-                    <p className="text-xl font-black mt-1">{formatMoney(packageEarnings)}</p>
-                    {packageEarnings === 0 && activeSubscriptions.length > 0 && (
-                      <p className="text-[9px] text-violet-200 italic mt-0.5 absolute bottom-2 right-3">Starts tomorrow ✨</p>
-                    )}
-                  </div>
-                  
-                  <div className="bg-gradient-to-br from-sky-500 to-blue-700 p-3.5 rounded-2xl text-white shadow-lg shadow-blue-900/30">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-sky-100">Active Subs</p>
-                    <p className="text-xl font-black mt-1">
-                      {activeSubscriptions.length} {activeSubscriptions.length === 1 ? 'Tier' : 'Tiers'}
-                    </p>
-                  </div>
-                  
-                  <div className="bg-gradient-to-br from-indigo-500 to-indigo-800 p-3.5 rounded-2xl text-white shadow-lg shadow-indigo-900/30">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-100">Loan Status</p>
-                    <p className="text-xl font-black mt-1">{hasUnpaidLoan ? 'Active' : 'No Active Loan'}</p>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          <button
-            onClick={() => setIsDepositOpen(!isDepositOpen)}
-            disabled={isPushing}
-            className={`w-full py-4 rounded-2xl font-black text-lg shadow-xl flex items-center justify-center gap-2 transition-all active:scale-95 ${
-              isDepositOpen 
-                ? 'bg-slate-800 text-white border border-slate-700' 
-                : 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-emerald-500/30'
-            }`}
-          >
-            {isDepositOpen ? 'Close Deposit Form' : <><PlusCircle className="w-6 h-6" /> Deposit Funds</>}
-          </button>
-
-          {isDepositOpen && (
-            <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 shadow-xl animate-in slide-in-from-top-2">
-              <div className="space-y-3">
-                {!showManualDeposit ? (
-                  <>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 block">Phone Number</label>
-                      <input
-                        type="text"
-                        value={phoneInput}
-                        onChange={(e) => setPhoneInput(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition"
-                        placeholder="0712345678"
-                        disabled={isPushing}
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 block">Amount (KES)</label>
-                      <div className="flex items-center bg-slate-950 rounded-xl border border-slate-700 p-1 focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500 transition-all">
-                        <span className="text-xs font-bold text-slate-400 bg-slate-800 px-3 py-2 rounded-lg border border-slate-700/50">KES</span>
-                        <input
-                          type="number"
-                          value={depositAmountInput}
-                          onChange={(e) => setDepositAmountInput(e.target.value)}
-                          className="w-full bg-transparent px-4 py-1.5 text-lg text-white font-black focus:outline-none"
-                          placeholder="Enter amount"
-                          disabled={isPushing}
-                        />
-                      </div>
-                    </div>
-                    
-                    <button
-                      onClick={handleDeposit}
-                      disabled={isPushing || !depositAmountInput} 
-                      className="w-full py-3.5 mt-2 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm shadow-lg shadow-emerald-500/20 transition-all flex justify-center items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed active:scale-95"
-                    >
-                      {isPushing ? (
-                        <>
-                          <span className="animate-spin rounded-full h-4 w-4 border-2 border-slate-950 border-t-transparent"></span>
-                          Waiting for PIN...
-                        </>
-                      ) : (
-                        <>{isReviewMode ? 'Sync M-Pesa' : '⚡ Push to Phone'}</>
-                      )}
-                    </button>
-
-                    <div className="text-center pt-2">
-                      <button 
-                        onClick={() => setShowManualDeposit(true)}
-                        disabled={isPushing}
-                        className="text-[10px] text-slate-500 hover:text-slate-300 font-bold underline transition cursor-pointer disabled:opacity-50"
-                      >
-                        STK push failed? Paste M-Pesa SMS manually
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center mb-1">
-                      <p className="text-[11px] text-amber-400 font-bold">Manual Entry Mode</p>
-                      <button 
-                        onClick={() => setShowManualDeposit(false)}
-                        className="text-[10px] text-emerald-400 font-bold hover:underline"
-                      >
-                        ← Back to Auto STK
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-400 font-medium">
-                      {isReviewMode ? 'Paste your M-Pesa SMS to log the transaction:' : 'Paste the M-Pesa SMS to submit for Treasurer approval:'}
-                    </p>
-                    <textarea
-                      value={manualSmsText}
-                      onChange={(e) => setManualSmsText(e.target.value)}
-                      placeholder="Paste full SMS here..."
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-emerald-500 h-24 resize-none transition"
-                    />
-                    <button
-                      onClick={handleDirectSmsSubmit}
-                      className="w-full py-3 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm shadow-lg hover:bg-emerald-400 transition cursor-pointer active:scale-95"
-                    >
-                      {isReviewMode ? 'Log Transaction' : 'Submit Confirmation'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="rounded-3xl bg-gradient-to-br from-blue-900/40 to-slate-900 border border-blue-500/30 p-5 shadow-xl relative overflow-hidden flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div>
-                <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">New Feature</span>
-                <h3 className="font-black text-base text-white mt-0.5">Lock & Grow</h3>
-                <p className="text-[10px] text-slate-400 mt-1 leading-tight max-w-[85%]">
-                  Lock your savings to earn up to 20% APY. Watch your money grow effortlessly in the background.
-                </p>
-              </div>
-              <span className="text-2xl drop-shadow-md">🔒</span>
-            </div>
-            <button
-              onClick={() => setActiveTab('lock')}
-              className="w-full mt-4 py-2 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/30 font-bold rounded-lg text-xs transition cursor-pointer active:scale-95"
-            >
-              Go to Vault
-            </button>
-          </div>
-
-          {!isReviewMode && (
-            <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 shadow-xl">
-              <div className="flex justify-between items-center mb-2">
-                <h3 className="font-bold text-sm text-white">Recent Activity</h3>
-                {displayLedger.length > 5 && (
-                  <button 
-                    onClick={() => setShowAllActivity(true)}
-                    className="text-[9px] font-bold text-amber-400 bg-slate-800 hover:bg-slate-700 px-2 py-0.5 rounded-md transition"
-                  >
-                    View All
-                  </button>
-                )}
-              </div>
-              
-              <div className="space-y-1.5">
-                {recentActivity.length === 0 ? (
-                  <p className="text-center text-xs text-slate-500 py-4">No recent activity.</p>
-                ) : (
-                  recentActivity.map((item) => (
-                    <div key={item.id} className="p-2.5 rounded-xl bg-slate-950/40 border border-slate-800/60 space-y-1.5">
-                      <div className="flex justify-between items-center">
-                        <div className="max-w-[65%]">
-                          <p className="font-bold text-[11px] text-white truncate">{item.type}</p>
-                          <p className="text-[9px] text-slate-500 font-medium truncate">{item.date} · {item.code}</p>
-                        </div>
-                        <div className="text-right">
-                          <p
-                            className={`font-black text-[12px] ${
-                              item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Disbursement') || item.type.includes('Bonus')
-                                ? 'text-emerald-400'
-                                : 'text-rose-400'
-                            }`}
-                          >
-                            {item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Disbursement') || item.type.includes('Bonus') ? '+' : '-'}
-                            {formatMoney(item.amount)}
-                          </p>
-                          <p
-                            className={`text-[8px] font-bold ${
-                              item.status === 'COMPLETED' || item.status === 'DISBURSED' || item.status === 'APPROVED'
-                                ? 'text-emerald-500'
-                                : item.status === 'PENDING ADMIN APPROVAL' || item.status === 'PENDING PIN' || (isReviewMode && item.status.includes('ADMIN'))
-                                ? 'text-sky-400'
-                                : item.status === 'REJECTED' || item.status === 'FAILED'
-                                ? 'text-rose-500'
-                                : 'text-amber-400 animate-pulse'
-                            }`}
-                          >
-                            {isReviewMode && item.status.includes('ADMIN') ? 'PENDING SYNC' : item.status}
-                          </p>
-                        </div>
-                      </div>
-
-                      {(item.status.includes('TIMEOUT') || item.status === 'PENDING PIN') && activeSmsInputId !== item.id && (
-                        <button
-                          onClick={() => setActiveSmsInputId(item.id)}
-                          className="w-full py-1 mt-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 rounded-md text-[9px] font-bold transition cursor-pointer"
-                        >
-                          Paste M-Pesa SMS
-                        </button>
-                      )}
-
-                      {activeSmsInputId === item.id && (
-                        <div className="space-y-2 pt-2 border-t border-slate-800/80 mt-2">
-                          <textarea
-                            value={pastedSmsText}
-                            onChange={(e) => setPastedSmsText(e.target.value)}
-                            placeholder="Paste full M-Pesa text here"
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-[10px] text-white focus:outline-none focus:border-amber-500 h-14 resize-none"
-                          />
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => handleSubmitSmsForApproval(item.id)}
-                              className="flex-1 py-1.5 bg-emerald-500 text-slate-950 font-bold rounded-lg text-[9px] transition cursor-pointer"
-                            >
-                              {isReviewMode ? 'Log Transaction' : 'Submit'}
-                            </button>
-                            <button
-                              onClick={() => setActiveSmsInputId(null)}
-                              className="px-3 py-1.5 bg-slate-800 text-slate-400 font-bold rounded-lg text-[9px] transition cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'packages' && (
-        <div className="space-y-5">
-          <div className="space-y-3">
-            <div className="flex justify-between items-end px-1">
-              <h3 className="font-black text-sm text-white">
-                {isReviewMode ? 'Your Active Challenges' : 'Your Active Packages'}
-              </h3>
-              <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md">
-                {activeSubscriptions.length} Running
-              </span>
-            </div>
-            
-            {activeSubscriptions.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-slate-900/50 border border-slate-800 text-center">
-                <span className="text-3xl mb-3 block opacity-50">📦</span>
-                <p className="text-xs text-slate-400 font-medium">No active packages. Join a tier below to start earning.</p>
-              </div>
-            ) : (
-              activeSubscriptions.map((sub) => {
-                const tier = PACKAGE_TIERS.find((t) => t.id === sub.tierId);
-                if (!tier) return null;
-                const isExpired = todayStr !== '' && todayStr >= sub.endDate;
-                
-                return (
-                  <div key={sub.tierId} className="rounded-3xl bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 p-4 space-y-4 shadow-xl relative overflow-hidden">
-                    <div className={`absolute top-0 right-0 w-32 h-32 blur-3xl opacity-20 rounded-full ${isExpired ? 'bg-rose-500' : 'bg-emerald-500'}`}></div>
-                    
-                    <div className="flex justify-between items-center relative z-10">
-                      <div className="flex items-center gap-3">
-                        <div className="text-4xl drop-shadow-md">{tier.icon}</div>
-                        <div>
-                          <h3 className="font-black text-base text-white">{tier.name}</h3>
-<p className="text-[10px] text-slate-400 font-medium mt-0.5">Ends: {sub.endDate}</p>                        </div>
-                      </div>
-                      <span className={`px-2.5 py-1 text-[9px] font-black uppercase tracking-wider rounded-lg border ${
-                        isExpired 
-                          ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' 
-                          : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                      }`}>
-                        {isExpired ? 'Matured' : 'Active'}
-                      </span>
-                    </div>
-
-                    {!isReviewMode && (
-                      <div className="grid grid-cols-2 gap-2 relative z-10">
-                        <div className="bg-slate-950/80 p-3 rounded-2xl border border-slate-800/80">
-                          <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mb-0.5">Earned</p>
-                          <p className="text-lg font-black text-white">{formatMoney(sub.accumulatedBalance)}</p>
-                        </div>
-                        <div className="bg-slate-950/80 p-3 rounded-2xl border border-slate-800/80">
-                          <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider mb-0.5">Daily Rate</p>
-                          <p className="text-lg font-black text-emerald-400">+{formatMoney(tier.dailyLimit)}</p>
-                        </div>
-                      </div>
-                    )}
-
-                    <button
-                      onClick={() => handleSweepSub(sub.tierId)}
-                      disabled={sub.accumulatedBalance <= 0}
-                      className="w-full py-3 relative z-10 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black rounded-xl text-xs transition shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:grayscale flex flex-col items-center justify-center active:scale-95"
-                    >
-                      <span>
-                        {isReviewMode 
-                          ? (isExpired ? 'Complete Goal 🎉' : 'Update Progress 🚀')
-                          : (isExpired ? 'Claim & Close Package 🎉' : 'Sweep to Vault 🚀')}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          <div className="rounded-3xl bg-slate-900/60 border border-slate-800 p-4">
-            <h3 className="font-black text-sm text-white mb-3 flex items-center gap-2">
-              <span className="text-emerald-400">💎</span> Available Tiers
-            </h3>
-            
-            <div 
-              className="space-y-2 max-h-[420px] overflow-y-auto pr-1"
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-            >
-              <style jsx>{`
-                div::-webkit-scrollbar {
-                  display: none;
-                }
-              `}</style>
-              {PACKAGE_TIERS.map((tier) => {
-                const isSubscribed = activeSubscriptions.some((s) => s.tierId === tier.id);
-                const hasEnough = mainPool >= tier.entry;
-                
-                return (
-                  <div
-                    key={tier.id}
-                    className={`p-3 rounded-2xl border flex justify-between items-center transition-all ${
-                      isSubscribed
-                        ? 'bg-slate-950/30 border-slate-800/50 opacity-60 grayscale-[50%]'
-                        : 'bg-slate-950 border border-slate-800 shadow-sm hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="text-3xl drop-shadow-sm">{tier.icon}</div>
-                      <div>
-                        <p className="font-bold text-xs text-white">{tier.name}</p>
-                        <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                          Entry: <strong className={hasEnough ? 'text-emerald-400' : 'text-rose-400'}>{formatMoney(tier.entry)}</strong> 
-                          <span className="mx-1 text-slate-600">•</span> 
-                          {tier.lockDays + 3} Days
-                        </p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex flex-col items-end gap-1">
-                      {!isReviewMode && (
-                        <p className="text-[10px] font-black text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                          +{formatMoney(tier.dailyLimit)}/d
-                        </p>
-                      )}
-                      {isSubscribed ? (
-                        <span className="text-[9px] font-bold text-slate-500 mr-2 mt-1">
-                          Joined
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => handleSubscribeTier(tier.id)}
-                          className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-lg text-[10px] transition shadow-sm mt-1 active:scale-95"
-                        >
-                          Join
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'lock' && (
-        <div className="space-y-4">
-          <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 space-y-4 shadow-2xl backdrop-blur-sm">
-            <h3 className="font-black text-lg text-white flex items-center gap-2">
-              <span className="text-blue-400">🔒</span> Lock Savings
-            </h3>
-            <div className="bg-blue-900/20 border border-blue-500/30 p-3 rounded-xl">
-              <p className="text-xs text-blue-300 font-bold mb-1">Earn up to 20% APY! 🚀</p>
-              <p className="text-[10px] text-slate-400">Lock your funds for a specific period. The longer you lock, the more you grow. Emergency unlocks are available (2% penalty applies).</p>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Amount to Lock (KES)</label>
-              <div className="flex items-center bg-slate-950 rounded-xl border border-slate-700 p-1 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 transition-all">
-                <span className="text-xs font-bold text-slate-400 bg-slate-800 px-3 py-2.5 rounded-lg border border-slate-700/50">KES</span>
-                <input
-                  type="number"
-                  value={lockAmountInput}
-                  onChange={(e) => setLockAmountInput(e.target.value)}
-                  className="w-full bg-transparent px-4 py-2 text-lg text-white font-black focus:outline-none"
-                  placeholder="0"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Unlock Date (Min 30 days)</label>
-              <input
-                type="date"
-                value={lockDateInput}
-                min={new Date(new Date().setDate(new Date().getDate() + 30)).toISOString().split('T')[0]}
-                onChange={(e) => setLockDateInput(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-blue-500"
-                style={{ colorScheme: 'dark' }}
-              />
-            </div>
-
-            <button
-              onClick={handleCreateLock}
-              disabled={!lockAmountInput || !lockDateInput || mainPool < Number(lockAmountInput)}
-              className="w-full py-3.5 mt-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-black rounded-xl text-sm transition shadow-lg shadow-blue-500/20 disabled:opacity-50 disabled:grayscale active:scale-95"
-            >
-              Lock Funds
-            </button>
-            <p className="text-center text-[10px] text-slate-400 mt-1">
-              Available to lock: <span className="font-bold text-white">{formatMoney(mainPool)}</span>
-            </p>
-          </div>
-
-          <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 shadow-xl">
-            <h3 className="font-bold text-sm text-white mb-3">Your Active Locks</h3>
-            {activeLocks.length === 0 ? (
-              <p className="text-center text-xs text-slate-500 py-4">No locked funds yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {activeLocks.map(lock => {
-                  let meta: any = {};
-                  try { meta = JSON.parse(lock.smsMessage || lock.sms_message || '{}'); } catch(e){}
-                  const unlockDateStr = meta.unlockDate || lock.date;
-                  const unlockDate = new Date(unlockDateStr);
-                  const today = new Date();
-                  const isMatured = today >= unlockDate;
-                  
-                 const start = new Date(lock.date);
-const totalDays = Math.max(1, Math.floor((unlockDate.getTime() - start.getTime()) / (1000 * 3600 * 24)));
-const daysPassed = Math.max(0, Math.floor((today.getTime() - start.getTime()) / (1000 * 3600 * 24)));
-const progress = totalDays > 0 ? Math.min(100, Math.max(0, (daysPassed / totalDays) * 100)) : 0;
-
-                  return (
-                    <div key={lock.id} className={`p-3 rounded-xl border ${isMatured ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-slate-950 border-slate-800'}`}>
-                      <div className="flex justify-between items-center mb-2">
-                        <div>
-                          <p className="font-black text-white">{formatMoney(lock.amount)}</p>
-                          <p className="text-[9px] text-slate-400">Unlocks: {unlockDateStr}</p>
-                        </div>
-                        {isMatured ? (
-                           <button onClick={() => handleClaimMaturedLock(lock)} className="px-3 py-1.5 bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs animate-pulse active:scale-95">Claim</button>
-                        ) : (
-                          <button onClick={() => handleEmergencyUnlock(lock)} className="px-3 py-1.5 bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold rounded-lg text-[10px] active:scale-95">Emergency Unlock</button>
-                        )}
-                      </div>
-                      {!isMatured && (
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[8px] text-slate-400">
-                            <span>Growing...</span>
-                            <span>{Math.floor(progress)}% time elapsed</span>
-                          </div>
-                          <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-  <div className="bg-blue-500 h-1.5 rounded-full transition-all duration-500" style={{ width: `${Math.max(2, progress)}%` }}></div>
-</div>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'withdraw' && !isReviewMode && (
-        <div className="space-y-3">
-          <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 space-y-5 shadow-2xl backdrop-blur-sm">
-            
-            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-              <h3 className="font-black text-lg text-white flex items-center gap-2">
-                <span className="text-emerald-400">🏦</span> Withdraw
-              </h3>
-              <span className="text-[11px] font-black px-3 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 shadow-sm">
-                Bal: {formatMoney(mainPool)}
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Amount to Withdraw (Min KES 50.00)</label>
-              <div className="flex items-center bg-slate-950 rounded-xl border border-slate-700 p-1 focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500 transition-all">
-                <span className="text-xs font-bold text-slate-400 bg-slate-800 px-3 py-2.5 rounded-lg border border-slate-700/50">KES</span>
-                <input
-                  type="number"
-                  value={withdrawAmountInput}
-                  onChange={(e) => setWithdrawAmountInput(e.target.value)}
-                  className="w-full bg-transparent px-4 py-2 text-lg text-white font-black focus:outline-none"
-                  placeholder="0"
-                />
-              </div>
-            </div>
-
-            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex justify-between items-center">
-              <span className="text-[10px] text-slate-400 font-bold uppercase">Service Fee</span>
-              <span className="text-xs font-bold text-slate-300">{formatMoney(currentGWFFee)}</span>
-            </div>
-
-            <button
-              onClick={handleWithdraw}
-              disabled={mainPool <= 0 || parsedWithdrawAmt < 50 || parsedWithdrawAmt > mainPool || hasUnpaidLoan}
-              className="w-full py-3.5 mt-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black rounded-xl text-sm hover:opacity-90 transition shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:grayscale flex justify-center items-center gap-2 active:scale-95"
-            >
-              {hasUnpaidLoan ? (
-                <>🚫 Active Loan</>
-              ) : loading ? (
-                <>Processing...</>
-              ) : (
-                <>Request Payout</>
-              )}
-            </button>
-            
-            <div className="bg-blue-500/10 border border-blue-500/20 p-3 rounded-xl text-center">
-              <p className="text-[10px] text-blue-300 font-medium">
-                ⏱️ <strong>Payout Schedule:</strong> Requests are processed daily at 10:00 AM, 2:00 PM, and 8:00 PM.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'loans' && !isReviewMode && (
-        <div className="space-y-3">
-          <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 space-y-4 shadow-2xl backdrop-blur-sm">
-            
-            <div className="flex justify-between items-center">
-              <h3 className="font-black text-lg text-white flex items-center gap-2">
-                <span className="text-emerald-400">💸</span> Loan Engine
-              </h3>
-              <span className={`text-[11px] font-black px-3 py-1.5 rounded-lg border shadow-sm ${
-                calculatedMaxLimit > 0
-                  ? 'text-sky-300 bg-sky-500/10 border-sky-500/30'
-                  : 'text-rose-300 bg-rose-500/10 border-rose-500/30'
-              }`}>
-                Limit: {calculatedMaxLimit > 0 ? formatMoney(calculatedMaxLimit) : 'Locked'}
-              </span>
-            </div>
-
-            <div className="bg-slate-950 p-6 rounded-2xl border border-slate-800 shadow-inner flex flex-col items-center justify-center space-y-2 relative overflow-hidden">
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-32 bg-emerald-500/10 blur-3xl rounded-full"></div>
-              
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest relative z-10">Your Membership Tier</p>
-              <div className="flex items-center gap-3 relative z-10">
-                <span className="text-emerald-400 font-black text-2xl drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]">Stage {currentStage}</span>
-                <span className="bg-emerald-500/20 text-emerald-300 text-xs px-3 py-1 rounded-lg font-black uppercase tracking-wider border border-emerald-500/30 shadow-sm">{stageName}</span>
-              </div>
-              <p className="text-[10px] text-slate-500 font-medium relative z-10">Keep saving & repaying to unlock higher limits.</p>
-            </div>
-
-            {activeLoan ? (
-              <div className="space-y-4">
-                <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-4">
-                  <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-                    <div>
-                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Loan Ref</p>
-                      <p className="font-black text-sm text-white">{activeLoan.id}</p>
-                    </div>
-                    <span className={`px-3 py-1 text-[10px] font-black rounded-lg border ${
-                      (activeLoan.status === 'PENDING ADMIN APPROVAL') ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' :
-                      (activeLoan.status === 'OVERDUE') ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' :
-                      'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                    }`}>
-                      {activeLoan.status}
-                    </span>
-                  </div>
-
-                  {activeLoan.penaltyAmount && activeLoan.penaltyAmount > 0 ? (
-                    <div className="bg-rose-500/10 border border-rose-500/20 p-3 rounded-xl mb-2">
-                       <p className="text-[10px] font-bold text-rose-400 mb-1">Late Payment Penalty (0.5%/day)</p>
-                       <div className="flex justify-between text-xs font-bold text-slate-300">
-                         <span>Base Repay:</span>
-                         <span>{formatMoney(activeLoan.baseRepay || 0)}</span>
-                       </div>
-                       <div className="flex justify-between text-xs font-bold text-rose-400">
-                         <span>Penalty:</span>
-                         <span>+ {formatMoney(activeLoan.penaltyAmount)}</span>
-                       </div>
-                    </div>
-                  ) : null}
-
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between text-[10px] font-bold text-slate-400">
-                      <span>Paid: <span className="text-emerald-400">{formatMoney(activeLoan.amountPaid)}</span></span>
-                      <span>Total: <span className="text-white">{formatMoney(activeLoan.totalRepay)}</span></span>
-                    </div>
-                    <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                      <div 
-                        className="bg-emerald-500 h-2 rounded-full transition-all duration-500" 
-                        style={{ width: `${Math.min(100, (activeLoan.amountPaid / activeLoan.totalRepay) * 100)}%` }}
-                      ></div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-center">
-                    <div className="bg-slate-900 p-2 rounded-xl border border-slate-800">
-                      <p className="text-[9px] text-slate-500 uppercase font-bold">Requested</p>
-                      <p className="font-bold text-white text-sm mt-0.5">{formatMoney(activeLoan.requestedAmount)}</p>
-                    </div>
-                    <div className="bg-slate-900 p-2 rounded-xl border border-slate-800">
-                      <p className="text-[9px] text-slate-500 uppercase font-bold">Remaining</p>
-                      <p className="font-black text-rose-400 text-sm mt-0.5">{formatMoney(activeLoan.totalRepay - activeLoan.amountPaid)}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {activeLoan.status === 'PENDING ADMIN APPROVAL' ? (
-                  <div className="p-4 bg-sky-500/10 border border-sky-500/20 rounded-2xl text-xs text-sky-300 text-center font-bold">
-                    Awaiting Treasurer Approval (24 hr).
-                  </div>
-                ) : activeLoan.status === 'OVERDUE' ? (
-                  <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-rose-500/40 relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-1 h-full bg-rose-500"></div>
-                    <p className="text-xs font-bold text-rose-400">Limit increase paused. Clear arrears immediately.</p>
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Amount to Pay (KES)</label>
-                      <input
-                        type="number"
-                        value={repayAmountInput}
-                        onChange={(e) => setRepayAmountInput(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500 transition"
-                        placeholder={`Remaining: ${formatMoney(activeLoan.totalRepay - activeLoan.amountPaid)}`}
-                      />
-                    </div>
-                    <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800">
-                      <button
-                        onClick={() => setRepayMode('stk')}
-                        className={`flex-1 py-2 text-[10px] font-bold rounded-lg transition ${repayMode === 'stk' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500'}`}
-                      >
-                        Pay via STK Push
-                      </button>
-                      <button
-                        onClick={() => setRepayMode('sms')}
-                        className={`flex-1 py-2 text-[10px] font-bold rounded-lg transition ${repayMode === 'sms' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500'}`}
-                      >
-                        Paste SMS
-                      </button>
-                    </div>
-
-                    {repayMode === 'stk' ? (
-                      <div className="space-y-3 pt-1">
-                        <input
-                          type="text"
-                          value={repayPhoneInput}
-                          onChange={(e) => setRepayPhoneInput(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-rose-500"
-                          placeholder="M-Pesa Number (0712345678)"
-                        />
-                        <button
-                          onClick={handleRepaySTK}
-                          disabled={loading}
-                          className="w-full py-3.5 bg-gradient-to-r from-rose-500 to-red-600 text-white font-black rounded-xl text-xs transition shadow-lg shadow-rose-500/20 disabled:opacity-50"
-                        >
-                          {loading ? 'Processing...' : 'Send STK Push'}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3 pt-1">
-                        <textarea
-                          value={repaySmsText}
-                          onChange={(e) => setRepaySmsText(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-rose-500 h-20 resize-none"
-                          placeholder="Paste the full M-Pesa SMS here..."
-                        />
-                        <button
-                          onClick={handleRepaySMS}
-                          disabled={loading}
-                          className="w-full py-3.5 bg-gradient-to-r from-rose-500 to-red-600 text-white font-black rounded-xl text-xs transition shadow-lg shadow-rose-500/20 disabled:opacity-50"
-                        >
-                          Submit Confirmation
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800 relative overflow-hidden">
-                    <p className="text-xs font-bold text-emerald-400">Loan is Active. Make a repayment:</p>
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Amount to Pay (KES)</label>
-                      <input
-                        type="number"
-                        value={repayAmountInput}
-                        onChange={(e) => setRepayAmountInput(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition"
-                        placeholder={`Remaining: ${formatMoney(activeLoan.totalRepay - activeLoan.amountPaid)}`}
-                      />
-                    </div>
-                    <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800">
-                      <button
-                        onClick={() => setRepayMode('stk')}
-                        className={`flex-1 py-2 text-[10px] font-bold rounded-lg transition ${repayMode === 'stk' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500'}`}
-                      >
-                        Pay via STK Push
-                      </button>
-                      <button
-                        onClick={() => setRepayMode('sms')}
-                        className={`flex-1 py-2 text-[10px] font-bold rounded-lg transition ${repayMode === 'sms' ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500'}`}
-                      >
-                        Paste SMS
-                      </button>
-                    </div>
-
-                    {repayMode === 'stk' ? (
-                      <div className="space-y-3 pt-1">
-                        <input
-                          type="text"
-                          value={repayPhoneInput}
-                          onChange={(e) => setRepayPhoneInput(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white font-bold focus:outline-none focus:border-emerald-500"
-                          placeholder="M-Pesa Number (0712345678)"
-                        />
-                        <button
-                          onClick={handleRepaySTK}
-                          disabled={loading}
-                          className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 font-black rounded-xl text-xs transition shadow-lg shadow-emerald-500/20 disabled:opacity-50"
-                        >
-                          {loading ? 'Processing...' : 'Send STK Push'}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3 pt-1">
-                        <textarea
-                          value={repaySmsText}
-                          onChange={(e) => setRepaySmsText(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-emerald-500 h-20 resize-none"
-                          placeholder="Paste the full M-Pesa SMS here..."
-                        />
-                        <button
-                          onClick={handleRepaySMS}
-                          disabled={loading}
-                          className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 font-black rounded-xl text-xs transition shadow-lg shadow-emerald-500/20 disabled:opacity-50"
-                        >
-                          Submit Confirmation
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Loan Amount (KES)</label>
-                    <span className="text-[10px] font-bold text-slate-500">Min: 500</span>
-                  </div>
-                  <div className="flex items-center bg-slate-950 rounded-xl border border-slate-700 p-1 focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500 transition-all">
-                    <span className="text-xs font-bold text-slate-400 bg-slate-800 px-3 py-2.5 rounded-lg border border-slate-700/50">KES</span>
-                    <input
-                      type="number"
-                      value={loanAmountInput}
-                      onChange={(e) => setLoanAmountInput(e.target.value)}
-                      className="w-full bg-transparent px-4 py-2 text-lg text-white font-black focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Repayment Term</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      onClick={() => setLoanTermWeeks(1)}
-                      className={`py-2 rounded-xl text-xs font-bold transition border ${loanTermWeeks === 1 ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md' : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'}`}
-                    >
-                      1 Week (5%)
-                    </button>
-                    <button
-                      onClick={() => setLoanTermWeeks(2)}
-                      className={`py-2 rounded-xl text-xs font-bold transition border ${loanTermWeeks === 2 ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md' : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'}`}
-                    >
-                      2 Weeks (10%)
-                    </button>
-                    <button
-                      onClick={() => setLoanTermWeeks(4)}
-                      className={`py-2 rounded-xl text-xs font-bold transition border ${loanTermWeeks === 4 ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md' : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'}`}
-                    >
-                      4 Weeks (20%)
-                    </button>
-                  </div>
-                </div>
-
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2 text-[10px]">
-                  <div className="flex justify-between text-slate-400 font-medium">
-                    <span>Loan Amount</span>
-                    <span className="text-white">{formatMoney(parsedLoanAmt)}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-400 font-medium">
-                    <span>Service Fee (5%)</span>
-                    <span className="text-rose-400">- {formatMoney(baseLoanFee)}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-400 font-medium">
-                    <span>GWF Fee</span>
-                    <span className="text-rose-400">- {formatMoney(loanGwfFee)}</span>
-                  </div>
-                  <div className="flex justify-between border-t border-slate-800 pt-2 font-bold">
-                    <span className="text-slate-300">Total Repayment</span>
-                    <span className="text-emerald-400 text-xs">{formatMoney(totalLoanRepay)}</span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={handleApplyLoan}
-                  disabled={!meetsBaseEligibility || parsedLoanAmt < 500 || parsedLoanAmt > calculatedMaxLimit}
-                  className="w-full py-4 mt-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black rounded-xl text-sm transition shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:grayscale active:scale-95"
-                >
-                  {meetsBaseEligibility ? `Apply for ${formatMoney(parsedLoanAmt)}` : 'Locked'}
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}

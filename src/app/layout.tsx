@@ -14,6 +14,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://growpesa.co.ke"),
   title: "GrowPesa Vault",
   description: "Modern savings and micro-loan vault",
   manifest: "/manifest.json",
@@ -22,7 +23,6 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: "GrowPesa",
   },
-  // 🔥 ADDED: Open Graph for WhatsApp/Twitter Previews
   openGraph: {
     title: "GrowPesa Vault",
     description: "Modern savings and micro-loan vault. Grow your wealth effortlessly.",
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     siteName: "GrowPesa",
     images: [
       {
-        url: "https://growpesa.co.ke/og-image.png", // Make sure this file is in your public folder
+        url: "https://growpesa.co.ke/og-image.png",
         width: 1200,
         height: 630,
         alt: "GrowPesa Vault",
@@ -53,10 +53,26 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark" suppressHydrationWarning>
       <body className={inter.className}>
+        {/* Restore saved Light/Dark theme before paint */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                const theme = localStorage.getItem('growpesa_theme');
+                if (theme === 'light') {
+                  document.documentElement.classList.remove('dark');
+                } else {
+                  document.documentElement.classList.add('dark');
+                }
+              } catch (e) {}
+            `,
+          }}
+        />
+
         {children}
-        
+
         {/* Register Service Worker */}
         <script
           dangerouslySetInnerHTML={{
