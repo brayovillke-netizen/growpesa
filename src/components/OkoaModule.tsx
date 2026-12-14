@@ -42,30 +42,25 @@ export function OkoaModule({
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Form State
   const [fullName, setFullName] = useState(memberName || '');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState(memberPhone || '');
   const [password, setPassword] = useState('');
 
-  // Modals State
   const [showRechargeModal, setShowRechargeModal] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [showActivityModal, setShowActivityModal] = useState(false);
 
-  // Activity State
   const [tips, setTips] = useState<any[]>([]);
   const [loadingTips, setLoadingTips] = useState(false);
 
   const [rechargeAmount, setRechargeAmount] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
 
-  // Avatar State
   const [isUploading, setIsUploading] = useState(false);
 
-  // QR Ref
   const qrRef = useRef<HTMLDivElement>(null);
 
   const showToast = (type: 'success' | 'error', message: string) => {
@@ -81,12 +76,16 @@ export function OkoaModule({
 
   useEffect(() => {
     const saved = localStorage.getItem('okoa_creator');
-    if (saved) {
+    const jwt = localStorage.getItem('okoa_jwt');
+    if (saved && jwt) {
       try {
         const parsed = JSON.parse(saved);
         setCreator(parsed);
         fetchWallet(parsed.id);
       } catch {}
+    } else if (saved && !jwt) {
+      // Stale session from before Stage 2 — force re-login
+      localStorage.removeItem('okoa_creator');
     }
   }, []);
 
@@ -117,73 +116,72 @@ export function OkoaModule({
     fetchTips();
   };
 
+  // ===== REGISTER → /api/okoa/register (service role) =====
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
-    const cleanUsername = username.toLowerCase().replace(/\s+/g, '');
-
-    const { data: existing } = await supabase
-      .from('okoa_creators')
-      .select('username')
-      .eq('username', cleanUsername)
-      .single();
-
-    if (existing) {
+    try {
+      const res = await fetch('/api/okoa/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: fullName,
+          username,
+          email,
+          phone,
+          password,
+        }),
+      });
+      const data = await res.json();
       setLoading(false);
-      return showToast('error', 'Username is already taken.');
-    }
 
-    const { data, error } = await supabase
-      .from('okoa_creators')
-      .insert({
-        full_name: fullName,
-        username: cleanUsername,
-        email,
-        phone,
-        password,
-      })
-      .select()
-      .single();
+      if (!res.ok || !data.success) {
+        return showToast('error', data.error || 'Registration failed.');
+      }
 
-    if (error) {
+      localStorage.setItem('okoa_jwt', data.token);
+      localStorage.setItem('okoa_creator', JSON.stringify(data.creator));
+      setCreator(data.creator);
+      fetchWallet(data.creator.id);
+      showToast('success', 'Account created! Your KES 10 bonus is ready.');
+    } catch {
       setLoading(false);
-      return showToast('error', error.message);
+      showToast('error', 'Connection error. Please try again.');
     }
-
-    await supabase.from('okoa_wallets').insert({ creator_id: data.id });
-
-    setLoading(false);
-    localStorage.setItem('okoa_creator', JSON.stringify(data));
-    setCreator(data);
-    fetchWallet(data.id);
-    showToast('success', 'Account created! Your KES 10 bonus is ready.');
   };
 
+  // ===== LOGIN → /api/okoa/login (service role) =====
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
-    const { data, error } = await supabase
-      .from('okoa_creators')
-      .select('*')
-      .eq('phone', phone)
-      .eq('password', password)
-      .single();
+    try {
+      const res = await fetch('/api/okoa/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, password }),
+      });
+      const data = await res.json();
+      setLoading(false);
 
-    setLoading(false);
+      if (!res.ok || !data.success) {
+        return showToast('error', data.error || 'Invalid phone number or password.');
+      }
 
-    if (error || !data) {
-      showToast('error', 'Invalid phone number or password.');
-    } else {
-      localStorage.setItem('okoa_creator', JSON.stringify(data));
-      setCreator(data);
-      fetchWallet(data.id);
+      localStorage.setItem('okoa_jwt', data.token);
+      localStorage.setItem('okoa_creator', JSON.stringify(data.creator));
+      setCreator(data.creator);
+      fetchWallet(data.creator.id);
+    } catch {
+      setLoading(false);
+      showToast('error', 'Connection error. Please try again.');
     }
   };
 
   const handleLogout = () => {
     localStorage.removeItem('okoa_creator');
+    localStorage.removeItem('okoa_jwt');
     setCreator(null);
     setWallet(null);
     setPhone(memberPhone || '');
@@ -359,7 +357,6 @@ export function OkoaModule({
       return showToast('error', `You have pending fees of KES ${wallet.pending_charges}.`);
     }
 
-    // Service fee applied in background (UI doesn't show breakdown)
     const serviceFee = calculateServiceFee(amt);
     const netPayout = amt - serviceFee;
 
@@ -391,7 +388,7 @@ export function OkoaModule({
     ? 'min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6'
     : 'rounded-2xl bg-slate-950 text-white p-4 border border-slate-800 space-y-4';
 
-  // --- DASHBOARD VIEW ---
+  // ===== DASHBOARD VIEW =====
   if (creator && wallet) {
     return (
       <div className={containerClass}>
@@ -543,7 +540,6 @@ export function OkoaModule({
             </div>
           </div>
 
-          {/* Activity Button */}
           <button
             onClick={openActivity}
             className="w-full py-3 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition"
@@ -718,7 +714,7 @@ export function OkoaModule({
             </div>
           )}
 
-          {/* WITHDRAW MODAL (Service Fee hidden from UI per roadmap) */}
+          {/* WITHDRAW MODAL (Service Fee hidden from UI) */}
           {showWithdrawModal && (
             <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
               <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative">
@@ -759,7 +755,7 @@ export function OkoaModule({
     );
   }
 
-  // --- REGISTRATION / LOGIN VIEW ---
+  // ===== REGISTRATION / LOGIN VIEW =====
   return (
     <div className={containerClass}>
       {toast && (
