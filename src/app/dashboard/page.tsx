@@ -936,13 +936,26 @@ export default function DashboardPage() {
   const hasMinDeposit = (user?.total_deposited || 0) >= 400;
   const isAccountActive = user?.account_status === 'active';
   const meetsBaseEligibility = daysActive >= 28 && hasMinDeposit && isAccountActive && !hasUnpaidLoan;
-  const calculatedMaxLimit = user?.loan_limit || 0;
   const completedLoans = ledger.filter((i) => i.type.includes('Loan Repayment') && i.status === 'COMPLETED').length;
 
   let currentStage = 1, stageName = 'Starter';
   if (completedLoans >= 3 && daysActive >= 120) { currentStage = 4; stageName = 'Established'; }
   else if (completedLoans >= 2 && daysActive >= 60) { currentStage = 3; stageName = 'Trusted'; }
   else if (completedLoans >= 1 && daysActive >= 28) { currentStage = 2; stageName = 'Advanced'; }
+
+  // ===== Option B: Auto Loan Limit =====
+  // Stage multipliers & caps; admin override via members.loan_limit > 0 still wins
+  const STAGE_MULTIPLIERS: Record<number, number> = { 1: 0.15, 2: 0.25, 3: 0.35, 4: 0.50 };
+  const STAGE_CAPS: Record<number, number> = { 1: 1000, 2: 3000, 3: 8000, 4: 20000 };
+  const autoLoanLimit = Math.floor((user?.total_deposited || 0) * (STAGE_MULTIPLIERS[currentStage] || 0.15));
+  const cappedAutoLoanLimit = Math.min(autoLoanLimit, STAGE_CAPS[currentStage] || 1000);
+
+  const calculatedMaxLimit =
+    user?.loan_limit && user.loan_limit > 0
+      ? user.loan_limit
+      : meetsBaseEligibility
+      ? Math.max(500, cappedAutoLoanLimit)
+      : 0;
 
   const parsedLoanAmt = parseFloat(loanAmountInput) || 0;
   const loanInterestRate = loanTermWeeks === 1 ? 0.05 : loanTermWeeks === 2 ? 0.10 : 0.20;
