@@ -1309,13 +1309,20 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-            <div className="flex justify-between items-center">
+          <div className="rounded-2xl bg-gradient-to-br from-purple-600 via-fuchsia-600 to-pink-600 p-4 shadow-lg text-white relative overflow-hidden">
+            <div className="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-white/10 blur-xl" />
+            <div className="flex justify-between items-center relative">
               <div>
-                <p className="text-xs font-black uppercase text-slate-500">My Packages</p>
-                <p className="text-lg font-black text-purple-600 dark:text-purple-400">{formatMoney(packageEarnings)} <span className="text-[10px] font-bold text-slate-400">Total Growth</span></p>
+                <p className="text-[10px] font-black uppercase tracking-wider text-purple-100">My Packages</p>
+                <p className="text-2xl font-black mt-0.5">
+                  {formatMoney(packageEarnings)}
+                </p>
+                <p className="text-[10px] font-bold text-purple-100/80">Total Growth</p>
               </div>
-              <button onClick={() => setActiveView('packages')} className="text-xs font-bold text-emerald-500 flex items-center">
+              <button
+                onClick={() => setActiveView('packages')}
+                className="px-3.5 py-2 bg-white text-purple-700 font-black rounded-xl text-xs flex items-center gap-1 shadow-md active:scale-95 transition"
+              >
                 Manage ({activeSubscriptions.length}) <ChevronRight className="w-4 h-4" />
               </button>
             </div>
@@ -1372,45 +1379,89 @@ export default function DashboardPage() {
             if (!tier) return null;
             const isExpired = todayStr && todayStr >= sub.endDate;
             return (
-              <div key={sub.tierId} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <span className="text-3xl">{tier.icon}</span>
+              <div
+                key={sub.tierId}
+                className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950 dark:from-slate-900 dark:to-slate-950 border border-purple-500/30 p-4 space-y-3 shadow-lg relative overflow-hidden"
+              >
+                <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-purple-500/20 blur-2xl" />
+                <div className="flex justify-between items-center relative">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center text-3xl">
+                      {tier.icon}
+                    </div>
                     <div>
-                      <p className="font-black text-sm">{tier.name}</p>
+                      <p className="font-black text-base text-white">{tier.name}</p>
                       <p className="text-[10px] text-slate-400">Ends: {sub.endDate}</p>
                     </div>
                   </div>
-                  <span className={`text-[10px] font-black px-2 py-1 rounded ${isExpired ? 'bg-rose-500/20 text-rose-500' : 'bg-emerald-500/20 text-emerald-500'}`}>
+                  <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg ${isExpired ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'}`}>
                     {isExpired ? 'Matured' : 'Active'}
                   </span>
                 </div>
-                <div className="flex justify-between text-xs font-bold bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl">
-                  <span>Earned: <span className="text-emerald-500">{formatMoney(sub.accumulatedBalance)}</span></span>
-                  <span className="text-slate-400">+{formatMoney(tier.dailyLimit)} / day</span>
+
+                <div className="flex justify-between items-center text-xs font-bold bg-white/5 border border-white/10 p-3 rounded-xl relative">
+                  <div>
+                    <p className="text-[9px] uppercase text-slate-400 font-black">Earned</p>
+                    <p className="text-emerald-400 font-black text-sm">{formatMoney(sub.accumulatedBalance)}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[9px] uppercase text-slate-400 font-black">Daily</p>
+                    <p className="text-slate-200 font-black text-sm">+{formatMoney(tier.dailyLimit)} / day</p>
+                  </div>
                 </div>
-                <button onClick={() => handleSweepSub(sub.tierId)} disabled={sub.accumulatedBalance <= 0} className="w-full py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-xs disabled:opacity-50">
+
+                <button
+                  onClick={() => handleSweepSub(sub.tierId)}
+                  disabled={sub.accumulatedBalance <= 0}
+                  className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black rounded-xl text-xs disabled:opacity-50 shadow-md active:scale-[0.99] transition"
+                >
                   {isExpired ? 'Claim & Close Package 🎉' : 'Sweep to Vault 🚀'}
                 </button>
               </div>
             );
           })}
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
-            <p className="font-black text-xs uppercase text-slate-500 mb-2">Available Tiers</p>
+
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 shadow-sm">
+            <div className="flex items-center justify-between mb-1">
+              <p className="font-black text-xs uppercase tracking-wider text-slate-500">Available Tiers</p>
+              <span className="text-[9px] font-bold text-purple-500 bg-purple-500/10 px-2 py-0.5 rounded">Earn daily</span>
+            </div>
+
             {PACKAGE_TIERS.map((tier) => {
               const isSub = activeSubscriptions.some((s) => s.tierId === tier.id);
               return (
-                <div key={tier.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-2xl">{tier.icon}</span>
+                <div
+                  key={tier.id}
+                  className="p-3 rounded-2xl bg-gradient-to-r from-slate-50 to-white dark:from-slate-950 dark:to-slate-900 border border-slate-200 dark:border-slate-800 flex justify-between items-center shadow-sm"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-2xl shrink-0">
+                      {tier.icon}
+                    </div>
                     <div>
-                      <p className="font-bold text-xs">{tier.name}</p>
-                      <p className="text-[10px] text-slate-400">Entry: {formatMoney(tier.entry)} · {tier.lockDays + 3} Days</p>
-                      <p className="text-[10px] font-bold text-emerald-500">+{formatMoney(tier.dailyLimit)} / day</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-black text-sm">{tier.name}</p>
+                        <span className="text-[9px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                          +{formatMoney(tier.dailyLimit)} / day
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Entry: {formatMoney(tier.entry)} · {tier.lockDays + 3} days
+                      </p>
                     </div>
                   </div>
-                  {isSub ? <span className="text-[10px] font-bold text-slate-400">Joined</span> : (
-                    <button onClick={() => handleSubscribeTier(tier.id)} className="px-3 py-1.5 bg-emerald-500 text-slate-950 font-black rounded-lg text-[10px]">Join</button>
+
+                  {isSub ? (
+                    <span className="text-[10px] font-black px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-500">
+                      Joined
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => handleSubscribeTier(tier.id)}
+                      className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-black rounded-xl text-xs shadow-md active:scale-95 transition"
+                    >
+                      Join
+                    </button>
                   )}
                 </div>
               );
@@ -1423,7 +1474,7 @@ export default function DashboardPage() {
       {activeView === 'vault' && (
         <div className="space-y-4">
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <p className="font-black text-sm">🔒 Lock Savings (Min 30 days · 5% APY)</p>
+            <p className="font-black text-sm">🔒 Lock Savings (Min 30 days · up to 20% APY)</p>
             <input type="number" value={lockAmountInput} onChange={(e) => setLockAmountInput(e.target.value)} placeholder="Amount to lock (KES)" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold" />
             <input type="date" value={lockDateInput} min={new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]} onChange={(e) => setLockDateInput(e.target.value)} className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold" />
             <button onClick={handleCreateLock} disabled={!lockAmountInput || !lockDateInput} className="w-full py-3 bg-blue-600 text-white font-black rounded-xl text-xs disabled:opacity-50">Lock Funds</button>
@@ -1473,8 +1524,29 @@ export default function DashboardPage() {
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
           <div className="flex justify-between items-center">
             <h3 className="font-black text-lg">Loan Engine</h3>
-            <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-500">Stage {currentStage} · {stageName}</span>
+            <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-500">
+              Stage {currentStage} · {stageName}
+            </span>
           </div>
+
+          {/* Loan Limit + eligibility strip */}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+              <p className="text-[9px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Loan Limit
+              </p>
+              <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                {formatMoney(calculatedMaxLimit)}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">
+                Days Active
+              </p>
+              <p className="text-lg font-black">{daysActive} <span className="text-[10px] font-bold text-slate-400">days</span></p>
+            </div>
+          </div>
+
           {activeLoan ? (
             <div className="space-y-3 bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
               <div className="flex justify-between text-xs font-bold">
@@ -1503,7 +1575,20 @@ export default function DashboardPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              <input type="number" value={loanAmountInput} onChange={(e) => setLoanAmountInput(e.target.value)} placeholder="Loan Amount (Min 500)" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-lg font-black" />
+              <div>
+                <input
+                  type="number"
+                  value={loanAmountInput}
+                  onChange={(e) => setLoanAmountInput(e.target.value)}
+                  placeholder="Loan Amount (Min 500)"
+                  className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-lg font-black"
+                />
+                <p className="text-[10px] font-bold text-slate-400 mt-1 px-1">
+                  Max eligible: {formatMoney(calculatedMaxLimit)}
+                  {hasUnpaidLoan ? ' · Clear active loan first' : ''}
+                </p>
+              </div>
+
               <div className="grid grid-cols-3 gap-2">
                 {[1, 2, 4].map((w) => (
                   <button key={w} onClick={() => setLoanTermWeeks(w)} className={`py-2 rounded-xl text-xs font-bold border ${loanTermWeeks === w ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'}`}>
@@ -1511,15 +1596,51 @@ export default function DashboardPage() {
                   </button>
                 ))}
               </div>
+
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between text-xs font-bold">
                 <span>Total Repayment</span>
                 <span className="text-emerald-500">{formatMoney(totalLoanRepay)}</span>
               </div>
-              <button onClick={handleApplyLoan} disabled={!meetsBaseEligibility || parsedLoanAmt < 500 || parsedLoanAmt > calculatedMaxLimit} className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm disabled:opacity-50">
-                {meetsBaseEligibility ? `Apply for ${formatMoney(parsedLoanAmt)}` : 'Locked (4 weeks + KES 400 deposited)'}
+
+              <button
+                onClick={handleApplyLoan}
+                disabled={!meetsBaseEligibility || parsedLoanAmt < 500 || parsedLoanAmt > calculatedMaxLimit}
+                className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm disabled:opacity-50"
+              >
+                {meetsBaseEligibility
+                  ? `Apply for ${formatMoney(parsedLoanAmt)}`
+                  : 'Locked (4 weeks + KES 400 deposited)'}
               </button>
             </div>
           )}
+
+          {/* Stage ladder small text */}
+          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
+            <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+              How stages work
+            </p>
+            {[
+              { stage: 1, name: 'Starter', req: '4 weeks active + KES 400 total deposited' },
+              { stage: 2, name: 'Advanced', req: '1 completed loan + 28 days active' },
+              { stage: 3, name: 'Trusted', req: '2 completed loans + 60 days active' },
+              { stage: 4, name: 'Established', req: '3 completed loans + 120 days active' },
+            ].map((s) => (
+              <div
+                key={s.stage}
+                className={`flex items-center justify-between text-[10px] font-bold px-2 py-1 rounded-lg ${
+                  currentStage === s.stage
+                    ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <span>Stage {s.stage} · {s.name}</span>
+                <span className="text-right opacity-80">{s.req}</span>
+              </div>
+            ))}
+            <p className="text-[9px] text-slate-400 pt-1">
+              Deposited so far: {formatMoney(user.total_deposited || 0)} · Completed loans: {completedLoans}
+            </p>
+          </div>
         </div>
       )}
 
