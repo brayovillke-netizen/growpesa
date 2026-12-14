@@ -7,6 +7,7 @@ import { useBiometrics } from '@/components/BiometricLock';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { MinesGame } from '@/components/MinesGame';
 import { CrashGame } from '@/components/CrashGame';
+import { MatchLab } from '@/components/MatchLab';
 import { supabase } from '@/lib/supabase/client';
 import {
   Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
@@ -1582,6 +1583,7 @@ export default function DashboardPage() {
             gamblingBalance={Number(user.gambling_balance) || 0}
             formatMoney={formatMoney}
             onBalanceChange={() => syncFromServer(user)}
+            onOpenTopup={() => setShowTopupModal(true)}
           />
 
           {/* Mines Game */}
@@ -1705,21 +1707,11 @@ export default function DashboardPage() {
 
       {/* ===== MATCHLAB ===== */}
       {activeView === 'matchlab' && (
-        <div className="rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 p-6 text-white space-y-4 shadow-lg">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-white/20 rounded-2xl"><Heart className="w-7 h-7" /></div>
-            <div>
-              <h3 className="font-black text-xl">MatchLab</h3>
-              <p className="text-xs text-pink-100">Two-sided consent dating.</p>
-            </div>
-          </div>
-          <p className="text-xs text-pink-100 leading-relaxed">
-            Only see people who meet your criteria AND whose criteria you meet. Conversations unlock only when both tap Connect.
-          </p>
-          <div className="p-3 bg-black/20 rounded-xl text-center text-xs font-bold">
-            MatchLab module coming in Phase 5
-          </div>
-        </div>
+        <MatchLab
+          userPhone={user.phone}
+          memberName={user.name}
+          memberAvatar={user.avatar_url}
+        />
       )}
 
       {/* AVATAR MODAL */}
