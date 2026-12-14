@@ -10,7 +10,10 @@ export async function POST(req: Request) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    const { amount, phone } = await req.json();
+    // phone = member account phone (credited)
+    // payerPhone = M-Pesa number that gets the STK prompt
+    const { amount, phone, payerPhone } = await req.json();
+
     if (!amount || !phone) {
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
     }
@@ -26,8 +29,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'PayBridge credentials missing' }, { status: 500 });
     }
 
-    const originalPhone = String(phone).trim();
-    let paybridgePhone = originalPhone;
+    // Format payer phone for M-Pesa
+    const rawPayer = String(payerPhone || phone).trim();
+    let paybridgePhone = rawPayer;
     if (paybridgePhone.startsWith('0')) paybridgePhone = '254' + paybridgePhone.slice(1);
     if (paybridgePhone.startsWith('+')) paybridgePhone = paybridgePhone.slice(1);
 
@@ -36,17 +40,18 @@ export async function POST(req: Request) {
 
     const { error: dbError } = await supabase.from('game_transactions').insert({
       id,
-      phone: originalPhone,
+      phone: String(phone).trim(), // ← member account phone (credited on webhook)
       reference,
       type: 'TOPUP',
       amount: amt,
       status: 'PENDING',
+      meta: { payer_phone: paybridgePhone },
     });
     if (dbError) throw new Error(dbError.message);
 
     const payload = {
       account_id: PAYBRIDGE_ACCOUNT_ID,
-      phone_number: paybridgePhone,
+      phone_number: paybridgePhone, // ← STK prompt goes to the payer
       amount: amt,
       channel_id: '01a1b1b0-8dd5-70c5-9be0-3cbdfc67d9fc',
       account_number: '01103198794002',

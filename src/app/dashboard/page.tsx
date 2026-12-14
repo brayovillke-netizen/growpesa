@@ -201,6 +201,7 @@ export default function DashboardPage() {
   const [gameTransactions, setGameTransactions] = useState<GameTx[]>([]);
   const [showTopupModal, setShowTopupModal] = useState(false);
   const [gameTopupAmount, setGameTopupAmount] = useState('');
+  const [gameTopupPhone, setGameTopupPhone] = useState('');
   const [isTopuping, setIsTopuping] = useState(false);
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [moveAmount, setMoveAmount] = useState('');
@@ -222,6 +223,13 @@ export default function DashboardPage() {
     if (bioId || bioPhone || bioEnabled) setHasSavedBio(true);
     if ('Notification' in window && Notification.permission === 'granted') setNotifGranted(true);
   }, [bioEnabled]);
+
+  // Default game topup phone to member phone whenever modal opens
+  useEffect(() => {
+    if (showTopupModal && user?.phone) {
+      setGameTopupPhone(user.phone);
+    }
+  }, [showTopupModal, user?.phone]);
 
   const notifyAdmin = async (title: string, body: string) => {
     try {
@@ -1007,17 +1015,24 @@ export default function DashboardPage() {
     if (isNaN(amt) || amt < 10) return showToast('error', 'Minimum top-up is KES 10');
     if (!user) return;
 
+    const payerPhone = gameTopupPhone.trim() || user.phone;
+    if (payerPhone.length < 10) return showToast('error', 'Enter a valid M-Pesa number');
+
     setIsTopuping(true);
     try {
       const res = await fetch('/api/game/topup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amt, phone: user.phone }),
+        body: JSON.stringify({
+          amount: amt,
+          phone: user.phone,        // member account (credited)
+          payerPhone,               // M-Pesa number (STK prompt)
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed');
 
-      showToast('success', 'STK push sent. Enter your M-Pesa PIN.');
+      showToast('success', `STK push sent to ${payerPhone}. Enter your M-Pesa PIN.`);
       setShowTopupModal(false);
       setGameTopupAmount('');
 
@@ -1208,7 +1223,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ===== HOME VIEW ===== */}
+      {/* ===== HOME ===== */}
       {activeView === 'home' && (
         <div className="space-y-4">
           <div className="rounded-3xl bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg relative overflow-hidden">
@@ -1437,7 +1452,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ===== WITHDRAW (FEES HIDDEN) ===== */}
+      {/* ===== WITHDRAW ===== */}
       {activeView === 'withdraw' && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
           <div className="flex justify-between items-center">
@@ -1451,7 +1466,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ===== LOANS (FEES HIDDEN) ===== */}
+      {/* ===== LOANS ===== */}
       {activeView === 'loans' && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
           <div className="flex justify-between items-center">
@@ -1526,7 +1541,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ===== CASINO (Phase 3A) ===== */}
+      {/* ===== CASINO ===== */}
       {activeView === 'casino' && (
         <div className="space-y-4">
           <div className="rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 p-6 text-white space-y-4 shadow-lg">
@@ -1581,20 +1596,26 @@ export default function DashboardPage() {
             <p className="text-xs font-black uppercase text-slate-500">Game Transactions</p>
             {gameTransactions.length === 0 ? (
               <p className="text-xs text-slate-400 py-3 text-center">No game transactions yet.</p>
-            ) : gameTransactions.map((tx) => (
-              <div key={tx.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
-                <div>
-                  <p className="font-bold">{tx.type === 'TOPUP' ? 'Top Up' : tx.type === 'MOVE_TO_SAVINGS' ? 'Move to Savings' : tx.type}</p>
-                  <p className="text-[9px] text-slate-400">{new Date(tx.created_at).toLocaleString()}</p>
+            ) : gameTransactions.map((tx) => {
+              const successTopup = tx.status === 'COMPLETED' && tx.type === 'TOPUP';
+              const amtColor = tx.status === 'COMPLETED'
+                ? successTopup ? 'text-emerald-500' : 'text-slate-500'
+                : 'text-rose-500';
+              return (
+                <div key={tx.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
+                  <div>
+                    <p className="font-bold">{tx.type === 'TOPUP' ? 'Top Up' : tx.type === 'MOVE_TO_SAVINGS' ? 'Move to Savings' : tx.type}</p>
+                    <p className="text-[9px] text-slate-400">{new Date(tx.created_at).toLocaleString()}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className={`font-black ${amtColor}`}>
+                      {tx.type === 'TOPUP' ? '+' : ''}{formatMoney(tx.amount)}
+                    </p>
+                    <p className={`text-[9px] font-bold ${tx.status === 'COMPLETED' ? 'text-emerald-500' : tx.status === 'PENDING' ? 'text-amber-500' : 'text-rose-500'}`}>{tx.status}</p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className={`font-black ${tx.type === 'TOPUP' ? 'text-emerald-500' : 'text-slate-500'}`}>
-                    {tx.type === 'TOPUP' ? '+' : ''}{formatMoney(tx.amount)}
-                  </p>
-                  <p className={`text-[9px] font-bold ${tx.status === 'COMPLETED' ? 'text-emerald-500' : tx.status === 'PENDING' ? 'text-amber-500' : 'text-rose-500'}`}>{tx.status}</p>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* TOP-UP MODAL */}
@@ -1606,16 +1627,35 @@ export default function DashboardPage() {
                   <button onClick={() => { setShowTopupModal(false); setGameTopupAmount(''); }}><X className="w-5 h-5" /></button>
                 </div>
                 <p className="text-xs text-slate-500">Funds go to your Casino wallet only. Your savings & loans are not affected.</p>
-                <input
-                  type="number"
-                  value={gameTopupAmount}
-                  onChange={(e) => setGameTopupAmount(e.target.value)}
-                  placeholder="Amount (Min KES 10)"
-                  className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-lg font-black"
-                />
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">M-Pesa Number</label>
+                  <input
+                    type="tel"
+                    value={gameTopupPhone}
+                    onChange={(e) => setGameTopupPhone(e.target.value)}
+                    placeholder="0712 345 678"
+                    className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-sm font-bold"
+                    disabled={isTopuping}
+                  />
+                  <p className="text-[9px] text-slate-400 mt-1">STK prompt will be sent to this number</p>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Amount (KES)</label>
+                  <input
+                    type="number"
+                    value={gameTopupAmount}
+                    onChange={(e) => setGameTopupAmount(e.target.value)}
+                    placeholder="Min KES 10"
+                    className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-lg font-black"
+                    disabled={isTopuping}
+                  />
+                </div>
+
                 <button
                   onClick={handleGameTopup}
-                  disabled={isTopuping || !gameTopupAmount}
+                  disabled={isTopuping || !gameTopupAmount || gameTopupPhone.length < 10}
                   className="w-full py-3.5 bg-rose-600 text-white font-black rounded-xl text-sm disabled:opacity-50"
                 >
                   {isTopuping ? 'Waiting for M-Pesa PIN...' : '⚡ Push to Phone'}
