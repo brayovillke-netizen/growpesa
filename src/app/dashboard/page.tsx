@@ -5,6 +5,7 @@ import InstallPrompt from '@/components/InstallPrompt';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 import { useBiometrics } from '@/components/BiometricLock';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { MinesGame } from '@/components/MinesGame';
 import { supabase } from '@/lib/supabase/client';
 import {
   Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
@@ -224,7 +225,6 @@ export default function DashboardPage() {
     if ('Notification' in window && Notification.permission === 'granted') setNotifGranted(true);
   }, [bioEnabled]);
 
-  // Default game topup phone to member phone whenever modal opens
   useEffect(() => {
     if (showTopupModal && user?.phone) {
       setGameTopupPhone(user.phone);
@@ -342,7 +342,6 @@ export default function DashboardPage() {
 
   useEffect(() => { if (user) setRepayPhoneInput(user.phone); }, [user?.phone]);
 
-  // Fetch game transactions when Casino view opens
   useEffect(() => {
     if (!user || activeView !== 'casino') return;
     fetchGameTransactions(user.phone);
@@ -1025,8 +1024,8 @@ export default function DashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: amt,
-          phone: user.phone,        // member account (credited)
-          payerPhone,               // M-Pesa number (STK prompt)
+          phone: user.phone,
+          payerPhone,
         }),
       });
       const data = await res.json();
@@ -1576,20 +1575,22 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Games preview */}
+          {/* Crash preview */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <p className="text-xs font-black uppercase text-slate-500">Games</p>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="p-4 bg-gradient-to-br from-rose-500 to-orange-500 rounded-xl text-white text-center">
-                <p className="font-black text-lg">🚀 Crash</p>
-                <p className="text-[10px] mt-1">Coming in Phase 3B</p>
-              </div>
-              <div className="p-4 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl text-white text-center">
-                <p className="font-black text-lg">💣 Mines</p>
-                <p className="text-[10px] mt-1">Coming in Phase 3C</p>
-              </div>
+            <p className="text-xs font-black uppercase text-slate-500">Coming Next</p>
+            <div className="p-4 bg-gradient-to-br from-rose-500 to-orange-500 rounded-xl text-white text-center">
+              <p className="font-black text-lg">🚀 Crash</p>
+              <p className="text-[10px] mt-1">Phase 3B</p>
             </div>
           </div>
+
+          {/* Mines Game */}
+          <MinesGame
+            userPhone={user.phone}
+            gamblingBalance={Number(user.gambling_balance) || 0}
+            formatMoney={formatMoney}
+            onBalanceChange={() => syncFromServer(user)}
+          />
 
           {/* Game transactions */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
@@ -1597,19 +1598,26 @@ export default function DashboardPage() {
             {gameTransactions.length === 0 ? (
               <p className="text-xs text-slate-400 py-3 text-center">No game transactions yet.</p>
             ) : gameTransactions.map((tx) => {
-              const successTopup = tx.status === 'COMPLETED' && tx.type === 'TOPUP';
+              const successTopup = tx.status === 'COMPLETED' && (tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT');
               const amtColor = tx.status === 'COMPLETED'
                 ? successTopup ? 'text-emerald-500' : 'text-slate-500'
                 : 'text-rose-500';
+              const label =
+                tx.type === 'TOPUP' ? 'Top Up' :
+                tx.type === 'MOVE_TO_SAVINGS' ? 'Move to Savings' :
+                tx.type === 'MINES_BET' ? 'Mines Bet' :
+                tx.type === 'MINES_CASHOUT' ? 'Mines Cashout' :
+                tx.type === 'MINES_BUST' ? 'Mines Bust' :
+                tx.type;
               return (
                 <div key={tx.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
                   <div>
-                    <p className="font-bold">{tx.type === 'TOPUP' ? 'Top Up' : tx.type === 'MOVE_TO_SAVINGS' ? 'Move to Savings' : tx.type}</p>
+                    <p className="font-bold">{label}</p>
                     <p className="text-[9px] text-slate-400">{new Date(tx.created_at).toLocaleString()}</p>
                   </div>
                   <div className="text-right">
                     <p className={`font-black ${amtColor}`}>
-                      {tx.type === 'TOPUP' ? '+' : ''}{formatMoney(tx.amount)}
+                      {tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' ? '+' : ''}{formatMoney(tx.amount)}
                     </p>
                     <p className={`text-[9px] font-bold ${tx.status === 'COMPLETED' ? 'text-emerald-500' : tx.status === 'PENDING' ? 'text-amber-500' : 'text-rose-500'}`}>{tx.status}</p>
                   </div>
