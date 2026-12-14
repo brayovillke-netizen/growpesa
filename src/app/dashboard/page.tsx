@@ -39,6 +39,16 @@ interface MemberUser {
   gambling_balance?: number;
 }
 
+interface GameTx {
+  id: string;
+  phone: string;
+  reference: string;
+  type: string;
+  amount: number;
+  status: string;
+  created_at: string;
+}
+
 interface PackageTier {
   id: number;
   name: string;
@@ -187,6 +197,14 @@ export default function DashboardPage() {
 
   const [ledger, setLedger] = useState<LedgerItem[]>([]);
 
+  // ===== CASINO STATE =====
+  const [gameTransactions, setGameTransactions] = useState<GameTx[]>([]);
+  const [showTopupModal, setShowTopupModal] = useState(false);
+  const [gameTopupAmount, setGameTopupAmount] = useState('');
+  const [isTopuping, setIsTopuping] = useState(false);
+  const [showMoveModal, setShowMoveModal] = useState(false);
+  const [moveAmount, setMoveAmount] = useState('');
+
   const { isEnabled: bioEnabled, isSupported: bioSupported, enableBiometrics, disableBiometrics, loginWithBiometrics } = useBiometrics();
   const [hasSavedBio, setHasSavedBio] = useState(false);
 
@@ -316,6 +334,24 @@ export default function DashboardPage() {
 
   useEffect(() => { if (user) setRepayPhoneInput(user.phone); }, [user?.phone]);
 
+  // Fetch game transactions when Casino view opens
+  useEffect(() => {
+    if (!user || activeView !== 'casino') return;
+    fetchGameTransactions(user.phone);
+    const interval = setInterval(() => fetchGameTransactions(user.phone), 5000);
+    return () => clearInterval(interval);
+  }, [user?.phone, activeView]);
+
+  const fetchGameTransactions = async (phone: string) => {
+    const { data } = await supabase
+      .from('game_transactions')
+      .select('*')
+      .eq('phone', phone)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (data) setGameTransactions(data);
+  };
+
   const loadLocal = (u: MemberUser) => {
     const savedLedger = localStorage.getItem(`growpesa_ledger_${u.phone}`);
     if (savedLedger) { try { setLedger(JSON.parse(savedLedger)); } catch {} }
@@ -402,7 +438,7 @@ export default function DashboardPage() {
     try {
       const { data: memberData } = await supabase
         .from('members')
-        .select('savings_balance, total_deposited, account_status, loan_limit, referrals_rewarded_count, referral_code, avatar_url')
+        .select('savings_balance, total_deposited, account_status, loan_limit, referrals_rewarded_count, referral_code, avatar_url, gambling_balance')
         .eq('phone', currentUser.phone)
         .single();
 
@@ -419,6 +455,7 @@ export default function DashboardPage() {
             referrals_rewarded_count: Number(memberData.referrals_rewarded_count) || 0,
             referral_code: memberData.referral_code || prev.referral_code,
             avatar_url: memberData.avatar_url || prev.avatar_url,
+            gambling_balance: Number(memberData.gambling_balance) || 0,
           };
         });
       }
@@ -579,6 +616,7 @@ export default function DashboardPage() {
       referrals_rewarded_count: Number(data.referrals_rewarded_count) || 0,
       referral_code: refCode,
       avatar_url: data.avatar_url,
+      gambling_balance: Number(data.gambling_balance) || 0,
     };
     localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
     setUser(loggedInUser);
@@ -598,6 +636,7 @@ export default function DashboardPage() {
       account_status: data.account_status || 'active', loan_limit: Number(data.loan_limit) || 0,
       total_deposited: Number(data.total_deposited) || 0, referrals_rewarded_count: Number(data.referrals_rewarded_count) || 0,
       referral_code: data.referral_code, avatar_url: data.avatar_url,
+      gambling_balance: Number(data.gambling_balance) || 0,
     };
     localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
     setUser(loggedInUser);
@@ -962,6 +1001,93 @@ export default function DashboardPage() {
     setMessage('Repayment submitted to Treasurer queue.');
   };
 
+  // ===== CASINO HANDLERS =====
+  const handleGameTopup = async () => {
+    const amt = parseFloat(gameTopupAmount);
+    if (isNaN(amt) || amt < 10) return showToast('error', 'Minimum top-up is KES 10');
+    if (!user) return;
+
+    setIsTopuping(true);
+    try {
+      const res = await fetch('/api/game/topup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: amt, phone: user.phone }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed');
+
+      showToast('success', 'STK push sent. Enter your M-Pesa PIN.');
+      setShowTopupModal(false);
+      setGameTopupAmount('');
+
+      const ref = data.reference;
+      const pbRef = data.finalReference;
+      let attempts = 0;
+      const pollInterval = setInterval(async () => {
+        attempts++;
+        const { data: tx } = await supabase
+          .from('game_transactions')
+          .select('status')
+          .or(`reference.eq.${ref},paybridge_ref.eq.${pbRef}`)
+          .maybeSingle();
+
+        if (tx?.status === 'COMPLETED') {
+          clearInterval(pollInterval);
+          setIsTopuping(false);
+          showToast('success', 'Game wallet topped up! 🎮');
+          syncFromServer(user);
+          fetchGameTransactions(user.phone);
+        } else if (tx?.status === 'FAILED') {
+          clearInterval(pollInterval);
+          setIsTopuping(false);
+          showToast('error', 'Top-up failed or cancelled.');
+        } else if (attempts > 20) {
+          clearInterval(pollInterval);
+          setIsTopuping(false);
+          showToast('error', 'Top-up timed out. Check M-Pesa SMS.');
+        }
+      }, 3000);
+    } catch (err: any) {
+      setIsTopuping(false);
+      showToast('error', err.message);
+    }
+  };
+
+  const handleMoveToSavings = async () => {
+    const amt = parseFloat(moveAmount);
+    if (isNaN(amt) || amt <= 0) return showToast('error', 'Enter valid amount.');
+    if (!user) return;
+    if (amt > (user.gambling_balance || 0)) return showToast('error', 'Insufficient game balance.');
+
+    try {
+      await supabase
+        .from('members')
+        .update({ gambling_balance: (user.gambling_balance || 0) - amt })
+        .eq('phone', user.phone);
+
+      const saved = await updateMainPool(mainPool + amt);
+      if (!saved) throw new Error('Could not credit savings.');
+
+      await supabase.from('game_transactions').insert({
+        id: Date.now().toString(),
+        phone: user.phone,
+        reference: `GAME-MOVE-${Date.now()}`,
+        type: 'MOVE_TO_SAVINGS',
+        amount: amt,
+        status: 'COMPLETED',
+      });
+
+      showToast('success', `Moved KES ${amt} to savings!`);
+      setShowMoveModal(false);
+      setMoveAmount('');
+      syncFromServer(user);
+      fetchGameTransactions(user.phone);
+    } catch (err: any) {
+      showToast('error', err.message);
+    }
+  };
+
   const formatMoney = (amount: number) => {
     if (hideBalances) return 'KES ••••';
     return `KES ${(Number(amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1037,7 +1163,7 @@ export default function DashboardPage() {
 
       {!isReviewMode && <InstallPrompt />}
 
-      {/* M-PESA STYLE TOP HEADER */}
+      {/* TOP HEADER */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button onClick={() => setShowAvatarModal(true)} className="relative">
@@ -1071,11 +1197,10 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* SUBVIEW HEADER WHEN NOT ON HOME */}
       {activeView !== 'home' && (
         <div className="flex items-center gap-2">
           <button onClick={() => setActiveView('home')} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold flex items-center gap-1.5">
-            <ArrowLeft className="w-4 h-4" /> Back to Home
+            <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <span className="text-xs font-black uppercase tracking-wider text-emerald-500">
             {activeView === 'vault' ? 'Vault & Locks' : activeView === 'withdraw' ? 'Withdraw' : activeView === 'loans' ? 'Loans' : activeView === 'packages' ? 'Packages' : activeView.toUpperCase()}
@@ -1083,7 +1208,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ================= HOME VIEW ================= */}
+      {/* ===== HOME VIEW ===== */}
       {activeView === 'home' && (
         <div className="space-y-4">
           <div className="rounded-3xl bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg relative overflow-hidden">
@@ -1152,7 +1277,7 @@ export default function DashboardPage() {
             <div className="grid grid-cols-3 gap-2">
               <button onClick={() => setActiveView('okoa')} className="p-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-700 text-white text-left shadow-md">
                 <Wallet className="w-5 h-5 mb-2" />
-                <p className="text-xs font-black">Okoa Comrade</p>
+                <p className="text-xs font-black">Okoa</p>
                 <p className="text-[9px] text-indigo-200 mt-0.5">Creator Tips</p>
               </button>
               <button onClick={() => setActiveView('casino')} className="p-3 rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 text-white text-left shadow-md">
@@ -1163,12 +1288,12 @@ export default function DashboardPage() {
               <button onClick={() => setActiveView('matchlab')} className="p-3 rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 text-white text-left shadow-md">
                 <Heart className="w-5 h-5 mb-2" />
                 <p className="text-xs font-black">MatchLab</p>
-                <p className="text-[9px] text-pink-200 mt-0.5">Mutual Dating</p>
+                <p className="text-[9px] text-pink-200 mt-0.5">Dating</p>
               </button>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
             <div className="flex justify-between items-center">
               <div>
                 <p className="text-xs font-black uppercase text-slate-500">My Packages</p>
@@ -1223,7 +1348,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ================= PACKAGES VIEW ================= */}
+      {/* ===== PACKAGES ===== */}
       {activeView === 'packages' && (
         <div className="space-y-4">
           {activeSubscriptions.map((sub) => {
@@ -1254,7 +1379,6 @@ export default function DashboardPage() {
               </div>
             );
           })}
-
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
             <p className="font-black text-xs uppercase text-slate-500 mb-2">Available Tiers</p>
             {PACKAGE_TIERS.map((tier) => {
@@ -1278,7 +1402,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ================= VAULT VIEW ================= */}
+      {/* ===== VAULT ===== */}
       {activeView === 'vault' && (
         <div className="space-y-4">
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
@@ -1288,7 +1412,6 @@ export default function DashboardPage() {
             <button onClick={handleCreateLock} disabled={!lockAmountInput || !lockDateInput} className="w-full py-3 bg-blue-600 text-white font-black rounded-xl text-xs disabled:opacity-50">Lock Funds</button>
             <p className="text-[10px] text-slate-400 text-center">Available: {formatMoney(mainPool)}</p>
           </div>
-
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
             <p className="font-black text-xs uppercase text-slate-500">Active Locks</p>
             {activeLocks.length === 0 ? <p className="text-xs text-slate-400 py-3 text-center">No active locks.</p> : activeLocks.map((lock) => {
@@ -1314,7 +1437,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ================= WITHDRAW VIEW ================= */}
+      {/* ===== WITHDRAW (FEES HIDDEN) ===== */}
       {activeView === 'withdraw' && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
           <div className="flex justify-between items-center">
@@ -1328,14 +1451,13 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ================= LOANS VIEW ================= */}
+      {/* ===== LOANS (FEES HIDDEN) ===== */}
       {activeView === 'loans' && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
           <div className="flex justify-between items-center">
             <h3 className="font-black text-lg">Loan Engine</h3>
             <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-500">Stage {currentStage} · {stageName}</span>
           </div>
-
           {activeLoan ? (
             <div className="space-y-3 bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
               <div className="flex justify-between text-xs font-bold">
@@ -1346,7 +1468,6 @@ export default function DashboardPage() {
                 <div className="p-2 bg-white dark:bg-slate-900 rounded-lg"><p className="text-slate-400">Total Repay</p><p className="font-black">{formatMoney(activeLoan.totalRepay)}</p></div>
                 <div className="p-2 bg-white dark:bg-slate-900 rounded-lg"><p className="text-slate-400">Remaining</p><p className="font-black text-rose-500">{formatMoney(activeLoan.totalRepay - activeLoan.amountPaid)}</p></div>
               </div>
-
               {activeLoan.status !== 'PENDING ADMIN APPROVAL' && (
                 <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                   <input type="number" value={repayAmountInput} onChange={(e) => setRepayAmountInput(e.target.value)} placeholder="Repayment Amount (KES)" className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold" />
@@ -1385,7 +1506,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ================= OKOA MODULE VIEW ================= */}
+      {/* ===== OKOA ===== */}
       {activeView === 'okoa' && (
         <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-700 p-6 text-white space-y-4 shadow-lg">
           <div className="flex items-center gap-3">
@@ -1396,46 +1517,143 @@ export default function DashboardPage() {
             </div>
           </div>
           <p className="text-xs text-indigo-100 leading-relaxed">
-            Accept M-Pesa tips from fans with 100% credited to your pool balance. Create your link or manage your creator wallet.
+            Accept M-Pesa tips from fans with 100% credited to your pool balance.
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <a href="/okoa" className="py-3 bg-white text-indigo-900 font-black rounded-xl text-xs text-center">Open Creator Dashboard</a>
-            <a href="/okoa" className="py-3 bg-indigo-900/40 border border-white/20 font-bold rounded-xl text-xs text-center">Create Tipping Link</a>
+            <a href="/okoa" className="py-3 bg-white text-indigo-900 font-black rounded-xl text-xs text-center">Creator Dashboard</a>
+            <a href="/okoa" className="py-3 bg-indigo-900/40 border border-white/20 font-bold rounded-xl text-xs text-center">Create Link</a>
           </div>
         </div>
       )}
 
-      {/* ================= CASINO MODULE VIEW ================= */}
+      {/* ===== CASINO (Phase 3A) ===== */}
       {activeView === 'casino' && (
-        <div className="rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 p-6 text-white space-y-4 shadow-lg">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-white/20 rounded-2xl"><Gamepad2 className="w-7 h-7" /></div>
-              <div>
-                <h3 className="font-black text-xl">GrowPesa Casino</h3>
-                <p className="text-xs text-rose-100">Crash & Mines</p>
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 p-6 text-white space-y-4 shadow-lg">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-white/20 rounded-2xl"><Gamepad2 className="w-7 h-7" /></div>
+                <div>
+                  <h3 className="font-black text-xl">GrowPesa Casino</h3>
+                  <p className="text-xs text-rose-100">Isolated Wallet · Play Safe</p>
+                </div>
               </div>
             </div>
-            <span className="text-[10px] font-black bg-white/20 px-2.5 py-1 rounded-lg uppercase">Isolated Wallet</span>
-          </div>
-          <div className="bg-black/30 p-3 rounded-xl flex justify-between items-center text-xs font-bold">
-            <span>Game Balance</span>
-            <span>{formatMoney(user.gambling_balance || 0)}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="p-3 bg-white/10 rounded-xl text-center">
-              <p className="font-black text-sm">🚀 Crash</p>
-              <p className="text-[10px] text-rose-100 mt-1">Coming in Phase 3</p>
+            <div className="bg-black/30 p-4 rounded-xl">
+              <p className="text-[10px] font-bold uppercase text-rose-200">Game Balance</p>
+              <p className="text-3xl font-black mt-1">{formatMoney(user.gambling_balance || 0)}</p>
+              <p className="text-[9px] text-rose-200 mt-1">Separate from savings — top up to play</p>
             </div>
-            <div className="p-3 bg-white/10 rounded-xl text-center">
-              <p className="font-black text-sm">💣 Mines</p>
-              <p className="text-[10px] text-rose-100 mt-1">Coming in Phase 3</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setShowTopupModal(true)}
+                className="py-3 bg-white text-rose-900 font-black rounded-xl text-sm flex items-center justify-center gap-1.5"
+              >
+                <PlusCircle className="w-4 h-4" /> Top Up
+              </button>
+              <button
+                onClick={() => setShowMoveModal(true)}
+                disabled={(user.gambling_balance || 0) <= 0}
+                className="py-3 bg-black/30 text-white font-bold rounded-xl text-sm disabled:opacity-40"
+              >
+                Move to Savings
+              </button>
             </div>
           </div>
+
+          {/* Games preview */}
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+            <p className="text-xs font-black uppercase text-slate-500">Games</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="p-4 bg-gradient-to-br from-rose-500 to-orange-500 rounded-xl text-white text-center">
+                <p className="font-black text-lg">🚀 Crash</p>
+                <p className="text-[10px] mt-1">Coming in Phase 3B</p>
+              </div>
+              <div className="p-4 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl text-white text-center">
+                <p className="font-black text-lg">💣 Mines</p>
+                <p className="text-[10px] mt-1">Coming in Phase 3C</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Game transactions */}
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+            <p className="text-xs font-black uppercase text-slate-500">Game Transactions</p>
+            {gameTransactions.length === 0 ? (
+              <p className="text-xs text-slate-400 py-3 text-center">No game transactions yet.</p>
+            ) : gameTransactions.map((tx) => (
+              <div key={tx.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
+                <div>
+                  <p className="font-bold">{tx.type === 'TOPUP' ? 'Top Up' : tx.type === 'MOVE_TO_SAVINGS' ? 'Move to Savings' : tx.type}</p>
+                  <p className="text-[9px] text-slate-400">{new Date(tx.created_at).toLocaleString()}</p>
+                </div>
+                <div className="text-right">
+                  <p className={`font-black ${tx.type === 'TOPUP' ? 'text-emerald-500' : 'text-slate-500'}`}>
+                    {tx.type === 'TOPUP' ? '+' : ''}{formatMoney(tx.amount)}
+                  </p>
+                  <p className={`text-[9px] font-bold ${tx.status === 'COMPLETED' ? 'text-emerald-500' : tx.status === 'PENDING' ? 'text-amber-500' : 'text-rose-500'}`}>{tx.status}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* TOP-UP MODAL */}
+          {showTopupModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-sm p-6 space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-black text-lg">Top Up Game Wallet</h3>
+                  <button onClick={() => { setShowTopupModal(false); setGameTopupAmount(''); }}><X className="w-5 h-5" /></button>
+                </div>
+                <p className="text-xs text-slate-500">Funds go to your Casino wallet only. Your savings & loans are not affected.</p>
+                <input
+                  type="number"
+                  value={gameTopupAmount}
+                  onChange={(e) => setGameTopupAmount(e.target.value)}
+                  placeholder="Amount (Min KES 10)"
+                  className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-lg font-black"
+                />
+                <button
+                  onClick={handleGameTopup}
+                  disabled={isTopuping || !gameTopupAmount}
+                  className="w-full py-3.5 bg-rose-600 text-white font-black rounded-xl text-sm disabled:opacity-50"
+                >
+                  {isTopuping ? 'Waiting for M-Pesa PIN...' : '⚡ Push to Phone'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* MOVE TO SAVINGS MODAL */}
+          {showMoveModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-sm p-6 space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-black text-lg">Move Winnings to Savings</h3>
+                  <button onClick={() => { setShowMoveModal(false); setMoveAmount(''); }}><X className="w-5 h-5" /></button>
+                </div>
+                <p className="text-xs text-slate-500">Available: {formatMoney(user.gambling_balance || 0)}</p>
+                <input
+                  type="number"
+                  value={moveAmount}
+                  onChange={(e) => setMoveAmount(e.target.value)}
+                  placeholder="Amount (KES)"
+                  className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-lg font-black"
+                />
+                <button
+                  onClick={handleMoveToSavings}
+                  disabled={!moveAmount}
+                  className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm disabled:opacity-50"
+                >
+                  Move to Savings
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* ================= MATCHLAB MODULE VIEW ================= */}
+      {/* ===== MATCHLAB ===== */}
       {activeView === 'matchlab' && (
         <div className="rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 p-6 text-white space-y-4 shadow-lg">
           <div className="flex items-center gap-3">
