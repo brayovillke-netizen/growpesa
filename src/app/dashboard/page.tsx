@@ -6,6 +6,7 @@ import { PushNotificationManager } from '@/components/PushNotificationManager';
 import { useBiometrics } from '@/components/BiometricLock';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { MinesGame } from '@/components/MinesGame';
+import { CrashGame } from '@/components/CrashGame';
 import { supabase } from '@/lib/supabase/client';
 import {
   Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
@@ -1575,14 +1576,13 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Crash preview */}
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <p className="text-xs font-black uppercase text-slate-500">Coming Next</p>
-            <div className="p-4 bg-gradient-to-br from-rose-500 to-orange-500 rounded-xl text-white text-center">
-              <p className="font-black text-lg">🚀 Crash</p>
-              <p className="text-[10px] mt-1">Phase 3B</p>
-            </div>
-          </div>
+          {/* Crash Game */}
+          <CrashGame
+            userPhone={user.phone}
+            gamblingBalance={Number(user.gambling_balance) || 0}
+            formatMoney={formatMoney}
+            onBalanceChange={() => syncFromServer(user)}
+          />
 
           {/* Mines Game */}
           <MinesGame
@@ -1598,7 +1598,7 @@ export default function DashboardPage() {
             {gameTransactions.length === 0 ? (
               <p className="text-xs text-slate-400 py-3 text-center">No game transactions yet.</p>
             ) : gameTransactions.map((tx) => {
-              const successTopup = tx.status === 'COMPLETED' && (tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT');
+              const successTopup = tx.status === 'COMPLETED' && (tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' || tx.type === 'CRASH_CASHOUT');
               const amtColor = tx.status === 'COMPLETED'
                 ? successTopup ? 'text-emerald-500' : 'text-slate-500'
                 : 'text-rose-500';
@@ -1608,6 +1608,8 @@ export default function DashboardPage() {
                 tx.type === 'MINES_BET' ? 'Mines Bet' :
                 tx.type === 'MINES_CASHOUT' ? 'Mines Cashout' :
                 tx.type === 'MINES_BUST' ? 'Mines Bust' :
+                tx.type === 'CRASH_BET' ? 'Crash Bet' :
+                tx.type === 'CRASH_CASHOUT' ? 'Crash Cashout' :
                 tx.type;
               return (
                 <div key={tx.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
@@ -1617,7 +1619,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="text-right">
                     <p className={`font-black ${amtColor}`}>
-                      {tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' ? '+' : ''}{formatMoney(tx.amount)}
+                      {tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' || tx.type === 'CRASH_CASHOUT' ? '+' : ''}{formatMoney(tx.amount)}
                     </p>
                     <p className={`text-[9px] font-bold ${tx.status === 'COMPLETED' ? 'text-emerald-500' : tx.status === 'PENDING' ? 'text-amber-500' : 'text-rose-500'}`}>{tx.status}</p>
                   </div>
