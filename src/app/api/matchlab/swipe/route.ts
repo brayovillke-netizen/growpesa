@@ -26,7 +26,19 @@ export async function POST(req: Request) {
     });
 
     if (error) throw new Error(error.message);
+
     if (!data?.success) {
+      if (data?.error === 'DAILY_LIKE_LIMIT') {
+        return NextResponse.json(
+          {
+            error: 'Daily like limit reached (5/day). Upgrade to Premium for unlimited likes.',
+            limitReached: true,
+            likesUsed: data.likes_used,
+            likesLimit: data.likes_limit,
+          },
+          { status: 429 }
+        );
+      }
       return NextResponse.json({ error: data?.error || 'Swipe failed' }, { status: 400 });
     }
 

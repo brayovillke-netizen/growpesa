@@ -1387,7 +1387,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="flex justify-between text-xs font-bold bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl">
                   <span>Earned: <span className="text-emerald-500">{formatMoney(sub.accumulatedBalance)}</span></span>
-                  <span className="text-slate-400">+{formatMoney(tier.dailyLimit)}/d</span>
+                  <span className="text-slate-400">+{formatMoney(tier.dailyLimit)} / day</span>
                 </div>
                 <button onClick={() => handleSweepSub(sub.tierId)} disabled={sub.accumulatedBalance <= 0} className="w-full py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-xs disabled:opacity-50">
                   {isExpired ? 'Claim & Close Package 🎉' : 'Sweep to Vault 🚀'}
@@ -1406,6 +1406,7 @@ export default function DashboardPage() {
                     <div>
                       <p className="font-bold text-xs">{tier.name}</p>
                       <p className="text-[10px] text-slate-400">Entry: {formatMoney(tier.entry)} · {tier.lockDays + 3} Days</p>
+                      <p className="text-[10px] font-bold text-emerald-500">+{formatMoney(tier.dailyLimit)} / day</p>
                     </div>
                   </div>
                   {isSub ? <span className="text-[10px] font-bold text-slate-400">Joined</span> : (
@@ -1711,6 +1712,8 @@ export default function DashboardPage() {
           userPhone={user.phone}
           memberName={user.name}
           memberAvatar={user.avatar_url}
+          savingsBalance={mainPool}
+          gamblingBalance={Number(user.gambling_balance) || 0}
           onMemberUpdate={() => syncFromServer(user)}
         />
       )}

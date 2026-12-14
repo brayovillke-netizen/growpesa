@@ -30,7 +30,6 @@ export async function POST(req: Request) {
 
     const phone = normalizePhone(rawPhone);
 
-    // Verify participant in match
     const { data: match } = await supabase
       .from('matchlab_matches')
       .select('id, user_a_phone, user_b_phone, is_active')
@@ -45,11 +44,38 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Not a participant in this match' }, { status: 403 });
     }
 
+    // Enforce free-tier photo limit (2/day)
+    const { data: isPremium } = await supabase.rpc('matchlab_is_premium_active', {
+      p_phone: phone,
+    });
+
+    if (!isPremium) {
+      const { data: limitRes, error: limErr } = await supabase.rpc('matchlab_consume_photo', {
+        p_phone: phone,
+      });
+      if (limErr) throw new Error(limErr.message);
+
+      if (!limitRes?.allowed) {
+        return NextResponse.json(
+          {
+            error: 'Free members can send 2 photos per day. Upgrade to Premium for unlimited photos.',
+            code: 'DAILY_PHOTO_LIMIT',
+            limitReached: true,
+            photosUsed: limitRes.photosUsed,
+            photosLimit: limitRes.photosLimit,
+          },
+          { status: 429 }
+        );
+      }
+    }
+
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
     const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-    const fileName = `matchlab-chat/${matchId}/${Date.now()}-${Math.floor(Math.random() * 9000)}.${ext}`;
+    const fileName = `matchlab-chat/${matchId}/${Date.now()}-${Math.floor(
+      Math.random() * 9000
+    )}.${ext}`;
 
     const { error: uploadErr } = await supabase.storage
       .from('avatars')

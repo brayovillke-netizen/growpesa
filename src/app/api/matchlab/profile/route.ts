@@ -20,23 +20,57 @@ export async function GET(req: Request) {
     const { data: profile } = await supabase
       .from('matchlab_profiles')
       .select(
-        'id, phone, display_name, age, gender, looking_for, bio, city, lat_rounded, lng_rounded, pref_min_age, pref_max_age, max_distance_km, is_active, is_premium, created_at, updated_at'
+        'id, phone, display_name, age, gender, looking_for, bio, city, lat_rounded, lng_rounded, pref_min_age, pref_max_age, max_distance_km, is_active, is_premium, premium_until, premium_plan, created_at, updated_at'
       )
       .eq('phone', phone)
       .maybeSingle();
 
-    // Fetch member avatar for prefill if profile exists or not
     const { data: member } = await supabase
       .from('members')
-      .select('full_name, avatar_url, phone')
+      .select('full_name, avatar_url, phone, savings_balance, gambling_balance')
       .or(`phone.eq.${phone},phone.eq.${altPhone(phone)}`)
       .maybeSingle();
+
+    const isPremium = !!profile && (
+      (profile.premium_until && new Date(profile.premium_until) > new Date()) ||
+      (profile.is_premium && !profile.premium_until)
+    );
+
+    const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
+
+    let likesUsed = 0;
+    let photosUsed = 0;
+
+    if (profile) {
+      const { data: usageRow } = await supabase
+        .from('matchlab_daily_usage')
+        .select('likes_used, photos_used')
+        .eq('phone', phone)
+        .eq('usage_date', todayStr)
+        .maybeSingle();
+
+      likesUsed = Number(usageRow?.likes_used) || 0;
+      photosUsed = Number(usageRow?.photos_used) || 0;
+    }
 
     return NextResponse.json({
       success: true,
       profile: profile || null,
+      isPremium,
+      premiumUntil: profile?.premium_until || null,
+      usage: {
+        likesUsed,
+        photosUsed,
+        likesLimit: isPremium ? null : 5,
+        photosLimit: isPremium ? null : 2,
+      },
       member: member
-        ? { name: member.full_name, avatar_url: member.avatar_url }
+        ? {
+            name: member.full_name,
+            avatar_url: member.avatar_url,
+            savings_balance: Number(member.savings_balance) || 0,
+            gambling_balance: Number(member.gambling_balance) || 0,
+          }
         : null,
     });
   } catch (err: any) {

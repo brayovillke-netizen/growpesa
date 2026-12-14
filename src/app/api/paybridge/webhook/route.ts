@@ -54,6 +54,86 @@ export async function POST(req: Request) {
     const lookupRef = reference || '';
     if (!lookupRef) return NextResponse.json({ error: 'No reference' }, { status: 400 });
 
+    // ===== MATCHLAB SUBSCRIPTION (ML-SUB-) =====
+    const { data: mlSub } = await supabase
+      .from('matchlab_subscriptions')
+      .select('*')
+      .or(`paybridge_ref.eq.${lookupRef},reference.eq.${lookupRef}`)
+      .maybeSingle();
+
+    if (mlSub) {
+      if (mlSub.status !== 'PENDING') {
+        return NextResponse.json({ success: true, message: 'MatchLab subscription already processed' });
+      }
+      if (isFailed) {
+        await supabase
+          .from('matchlab_subscriptions')
+          .update({ status: 'FAILED' })
+          .eq('id', mlSub.id);
+        return NextResponse.json({ success: true, message: 'MatchLab subscription failed' });
+      }
+      if (isSuccess) {
+        const days = mlSub.plan === 'weekly' ? 7 : 30;
+        const now = new Date();
+
+        const { data: prof } = await supabase
+          .from('matchlab_profiles')
+          .select('premium_until')
+          .eq('phone', mlSub.phone)
+          .maybeSingle();
+
+        let baseDate = now;
+        if (prof?.premium_until && new Date(prof.premium_until) > now) {
+          baseDate = new Date(prof.premium_until);
+        }
+        const expires = new Date(baseDate.getTime() + days * 86400000);
+
+        if (prof) {
+          await supabase
+            .from('matchlab_profiles')
+            .update({
+              is_premium: true,
+              premium_until: expires.toISOString(),
+              premium_plan: mlSub.plan,
+              updated_at: now.toISOString(),
+            })
+            .eq('phone', mlSub.phone);
+        }
+
+        await supabase
+          .from('matchlab_subscriptions')
+          .update({
+            status: 'COMPLETED',
+            starts_at: now.toISOString(),
+            expires_at: expires.toISOString(),
+          })
+          .eq('id', mlSub.id);
+
+        const { data: pool } = await supabase
+          .from('matchlab_pool')
+          .select('pool_balance')
+          .eq('id', 1)
+          .maybeSingle();
+
+        if (pool) {
+          await supabase
+            .from('matchlab_pool')
+            .update({
+              pool_balance: Number(pool.pool_balance) + Number(mlSub.amount),
+              updated_at: now.toISOString(),
+            })
+            .eq('id', 1);
+        } else {
+          await supabase
+            .from('matchlab_pool')
+            .insert({ id: 1, pool_balance: Number(mlSub.amount) });
+        }
+
+        return NextResponse.json({ success: true, message: 'MatchLab subscription activated' });
+      }
+      return NextResponse.json({ success: true, message: 'MatchLab subscription pending' });
+    }
+
     // ===== GAME TOP-UP =====
     const { data: gameTx } = await supabase
       .from('game_transactions')
@@ -223,17 +303,4 @@ export async function POST(req: Request) {
           }
 
           const { data: pool } = await supabase.from('treasury_pool').select('pool_balance').eq('id', 1).single();
-          if (pool) {
-            await supabase.from('treasury_pool').update({ pool_balance: Number(pool.pool_balance) + amt }).eq('id', 1);
-          }
-        }
-        return NextResponse.json({ success: true, message: 'GrowPesa tx completed' });
-      }
-    }
-
-    return NextResponse.json({ success: true, message: 'Webhook no-op' });
-  } catch (error: any) {
-    console.error('Webhook Error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
+          if (pool)
