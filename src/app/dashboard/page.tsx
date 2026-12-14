@@ -9,11 +9,7 @@ import { MinesGame } from '@/components/MinesGame';
 import { CrashGame } from '@/components/CrashGame';
 import { MatchLab } from '@/components/MatchLab';
 import { supabase } from '@/lib/supabase/client';
-import {
-  Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
-  Camera, Trash2, CheckCircle2, Eye, EyeOff, ArrowLeft, Lock, Landmark,
-  TrendingUp, Gamepad2, Heart, Wallet, ChevronRight, Sparkles
-} from 'lucide-react';
+
 
 interface LedgerItem {
   id: string;
@@ -1125,7 +1121,7 @@ export default function DashboardPage() {
   const displayLedger = ledger.filter((i) => !['FAILED', 'REJECTED'].includes(i.status));
   const recentActivity = displayLedger.slice(0, 5);
   const activeLocks = ledger.filter((i) => i.type === 'Lock Savings' && i.status === 'COMPLETED');
-  const packageEarnings = activeSubscriptions.reduce((s, a) => s + a.accumulatedBalance, 0);
+  
   const firstName = user?.name ? user.name.split(' ')[0] : 'Member';
 
   const referralLink = `https://growpesa.co.ke?ref=${user?.referral_code || ''}`;
@@ -1613,26 +1609,24 @@ export default function DashboardPage() {
               >
                 {meetsBaseEligibility
                   ? `Apply for ${formatMoney(parsedLoanAmt)}`
-                  : 'Locked (4 weeks + KES 400 deposited)'}
+                  : 'Locked'}
               </button>
             </div>
           )}
 
-          {/* Single motivational next-stage hint */}
-          <div className="rounded-xl bg-purple-500/10 border border-purple-500/25 p-3 flex items-center gap-2.5">
-            <Sparkles className="w-4 h-4 text-purple-500 shrink-0" />
-            <p className="text-[11px] font-bold text-purple-700 dark:text-purple-300 leading-snug">
+          {/* Convincing stage hint */}
+          <div className="rounded-xl bg-gradient-to-br from-purple-500/15 to-pink-500/10 border border-purple-500/25 p-3.5 flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-purple-500 shrink-0 mt-0.5" />
+            <p className="text-[11px] font-bold text-purple-700 dark:text-purple-300 leading-relaxed">
               {currentStage === 1
-                ? completedLoans === 0
-                  ? meetsBaseEligibility
-                    ? 'Take your first loan and repay on time to advance to Stage 2 · Advanced!'
-                    : `Deposit KES ${Math.max(0, 400 - (user?.total_deposited || 0)).toFixed(0)} more & stay active ${Math.max(0, 28 - daysActive)}d to unlock your first loan.`
-                  : 'Repay 1 loan & stay active 28 days to reach Stage 2 · Advanced.'
+                ? meetsBaseEligibility
+                  ? '🎉 Your first loan is unlocked! Apply now and repay on time to boost your limit up to KES 3,000.'
+                  : '💡 Save consistently for 4 weeks to unlock instant M-Pesa loans up to KES 1,000 — repaid in easy weekly installments.'
                 : currentStage === 2
-                ? `Complete ${Math.max(0, 2 - completedLoans)} more loan(s) & ${Math.max(0, 60 - daysActive)}d active to unlock Stage 3 · Trusted.`
+                ? '🔥 Great progress! Complete your next loan on time to unlock up to KES 8,000 at Trusted stage.'
                 : currentStage === 3
-                ? `Complete ${Math.max(0, 3 - completedLoans)} more loan(s) & ${Math.max(0, 120 - daysActive)}d active to reach Stage 4 · Established.`
-                : 'You are at the top stage! Keep repaying early to grow your limit. 🎉'}
+                ? '🚀 You\'re almost at the top! Keep repaying early to reach Established stage with limits up to KES 20,000.'
+                : '👑 Top tier unlocked! Keep repaying early to grow your score and enjoy priority loan approvals.'}
             </p>
           </div>
         </div>
