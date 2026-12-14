@@ -52,8 +52,7 @@ function calculateGWF(amount: number): number {
 export default function AdminPage() {
   const [adminUser, setAdminUser] = useState<MemberUser | null>(null);
   const [adminMode, setAdminMode] = useState<'growpesa' | 'okoa'>('growpesa');
-  
-  // GrowPesa State
+
   const [mainPool, setMainPool] = useState<number>(0);
   const [queue, setQueue] = useState<LedgerItem[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -62,7 +61,6 @@ export default function AdminPage() {
   const [isQueueExpanded, setIsQueueExpanded] = useState<boolean>(false);
   const [payoutItem, setPayoutItem] = useState<LedgerItem | null>(null);
 
-  // Okoa State
   const [okoaTab, setOkoaTab] = useState<OkoaTab>('withdrawals');
   const [okoaWithdrawals, setOkoaWithdrawals] = useState<any[]>([]);
   const [okoaCreators, setOkoaCreators] = useState<any[]>([]);
@@ -71,7 +69,6 @@ export default function AdminPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [hideBalances, setHideBalances] = useState<boolean>(false);
 
-  // --- FETCHERS ---
   const fetchQueue = useCallback(async () => {
     try {
       const { data: poolData } = await supabase.from('treasury_pool').select('pool_balance').eq('id', 1).single();
@@ -119,7 +116,7 @@ export default function AdminPage() {
     fetchQueue();
     fetchMembers();
     fetchOkoaData();
-    
+
     const interval = setInterval(() => {
       fetchQueue();
       fetchOkoaData();
@@ -134,7 +131,6 @@ export default function AdminPage() {
     return () => clearInterval(interval);
   }, [adminUser, activeAdminTab, fetchMembers]);
 
-  // --- GROWPESA LOGIC ---
   const handleApproveClick = (item: LedgerItem) => {
     if (item.type.includes('Withdrawal') || item.type.includes('Loan Request')) {
       setPayoutItem(item);
@@ -147,14 +143,12 @@ export default function AdminPage() {
     try {
       let poolUpdate: number | undefined = undefined;
       const amt = Number(item.amount);
-      let currentSavings = 0, referredBy = null, referralPaid = false, totalDeposited = 0;
+      let currentSavings = 0, totalDeposited = 0;
 
       if (item.phone) {
-        const { data: memberData } = await supabase.from('members').select('savings_balance, referred_by, referral_paid, total_deposited').eq('phone', item.phone).single();
+        const { data: memberData } = await supabase.from('members').select('savings_balance, total_deposited').eq('phone', item.phone).single();
         if (memberData) {
           currentSavings = Number(memberData.savings_balance) || 0;
-          referredBy = memberData.referred_by;
-          referralPaid = memberData.referral_paid;
           totalDeposited = Number(memberData.total_deposited) || 0;
         }
       }
@@ -192,14 +186,8 @@ export default function AdminPage() {
         await supabase.from('members').update({ savings_balance: newMemberSavings, total_deposited: totalDeposited }).eq('phone', item.phone);
       }
 
-      if (item.type.includes('Deposit') && referredBy && !referralPaid && totalDeposited >= 100) {
-        await supabase.from('members').update({ referral_paid: true }).eq('phone', item.phone);
-        const { data: refData } = await supabase.from('members').select('savings_balance, referrals_rewarded_count').eq('phone', referredBy).single();
-        if (refData && Number(refData.referrals_rewarded_count) < 5) {
-          await supabase.from('members').update({ savings_balance: Number(refData.savings_balance) + 10, referrals_rewarded_count: Number(refData.referrals_rewarded_count) + 1 }).eq('phone', referredBy);
-          await supabase.from('ledger_items').insert({ id: Date.now().toString(), phone: referredBy, type: 'Referral Bonus', amount: 10, date: new Date().toISOString().split('T')[0], status: 'COMPLETED', code: 'REF-' + Math.floor(1000 + Math.random() * 9000) });
-        }
-      }
+      // NOTE: Referral reward is now handled by DB trigger on signup (KES 10, max 5 referrals).
+      // Removed old first-deposit referral block to prevent double rewards.
 
       if (item.phone) {
         let pushTitle = item.type.includes('Deposit') ? 'Deposit Approved 🎉' : item.type.includes('Withdrawal') ? 'Withdrawal Sent 💸' : 'Loan Approved 🏦';
@@ -233,16 +221,15 @@ export default function AdminPage() {
     }
   };
 
-  // --- OKOA LOGIC ---
   const handleApproveOkoaWithdrawal = async (w: any) => {
     const { error: wErr } = await supabase.from('okoa_withdrawals').update({ status: 'COMPLETED' }).eq('id', w.id);
     if (wErr) return setMessage(wErr.message);
-    
+
     const { data: wallet } = await supabase.from('okoa_wallets').select('pool_balance').eq('creator_id', w.creator_id).single();
     if (wallet) {
       await supabase.from('okoa_wallets').update({ pool_balance: Math.max(0, Number(wallet.pool_balance) - Number(w.amount)) }).eq('creator_id', w.creator_id);
     }
-    
+
     setMessage(`Okoa Withdrawal Approved`);
     fetchOkoaData();
   };
@@ -253,7 +240,6 @@ export default function AdminPage() {
     fetchOkoaData();
   };
 
-  // --- HELPERS ---
   const formatMoney = (amount: number) => {
     if (hideBalances) return 'KES ****';
     const num = Number(amount) || 0;
@@ -314,8 +300,7 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-white p-4 max-w-md mx-auto space-y-4 font-sans pb-24 relative">
-      
-      {/* MANUAL PAYOUT MODAL (GrowPesa) */}
+
       {payoutItem && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 w-full max-w-sm space-y-5 shadow-2xl relative overflow-hidden">
@@ -348,7 +333,6 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* HEADER & SWITCHER */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 backdrop-blur-md shadow-xl space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -369,7 +353,7 @@ export default function AdminPage() {
             </button>
           </div>
         </div>
-        
+
         <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
           <button onClick={() => setAdminMode('growpesa')} className={`flex-1 py-2 text-xs font-bold rounded-lg ${adminMode === 'growpesa' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}>GrowPesa</button>
           <button onClick={() => setAdminMode('okoa')} className={`flex-1 py-2 text-xs font-bold rounded-lg ${adminMode === 'okoa' ? 'bg-indigo-500 text-white' : 'text-slate-400'}`}>Okoa Comrade</button>
@@ -378,9 +362,6 @@ export default function AdminPage() {
 
       {message && <div className="p-3 bg-amber-500/20 border border-amber-500/30 rounded-xl text-amber-300 text-xs font-semibold text-center">{message}</div>}
 
-      {/* ========================================= */}
-      {/* GROWPESA VIEW */}
-      {/* ========================================= */}
       {adminMode === 'growpesa' && (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -423,7 +404,7 @@ export default function AdminPage() {
                   <span className="text-amber-400">{isQueueExpanded ? '▲' : '▼'}</span>
                 </div>
               </div>
-              
+
               {isQueueExpanded && (
                 <div className="space-y-4 pt-2">
                   {filteredQueue.map(item => (
@@ -478,9 +459,6 @@ export default function AdminPage() {
         </>
       )}
 
-      {/* ========================================= */}
-      {/* OKOA COMRADE VIEW */}
-      {/* ========================================= */}
       {adminMode === 'okoa' && (
         <>
           <div className="grid grid-cols-3 gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-800 text-xs font-bold mt-2">
@@ -491,7 +469,7 @@ export default function AdminPage() {
 
           {okoaTab === 'withdrawals' && (
             <div className="space-y-3">
-              {okoaWithdrawals.length === 0 ? <p className="text-center text-xs text-slate-500 py-10">No pending Okoa withdrawals.</p> : 
+              {okoaWithdrawals.length === 0 ? <p className="text-center text-xs text-slate-500 py-10">No pending Okoa withdrawals.</p> :
                 okoaWithdrawals.map(w => (
                   <div key={w.id} className="rounded-2xl bg-slate-900 border border-indigo-500/30 p-4 space-y-3">
                     <div className="flex justify-between items-start">

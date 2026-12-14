@@ -23,6 +23,15 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: "GrowPesa",
   },
+  icons: {
+    icon: [
+      { url: "/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/icon-192x192.png", sizes: "192x192", type: "image/png" },
+    ],
+  },
   openGraph: {
     title: "GrowPesa Vault",
     description: "Modern savings and micro-loan vault. Grow your wealth effortlessly.",
@@ -55,7 +64,6 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <body className={inter.className}>
-        {/* Restore saved Light/Dark theme before paint */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -70,22 +78,15 @@ export default function RootLayout({
             `,
           }}
         />
-
         {children}
-
-        {/* Register Service Worker */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
               if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function() {
                   navigator.serviceWorker.register('/sw.js').then(
-                    function(registration) {
-                      console.log('SW registered');
-                    },
-                    function(err) {
-                      console.log('SW registration failed: ', err);
-                    }
+                    function(registration) { console.log('SW registered'); },
+                    function(err) { console.log('SW registration failed: ', err); }
                   );
                 });
               }
