@@ -1711,6 +1711,7 @@ export default function DashboardPage() {
           userPhone={user.phone}
           memberName={user.name}
           memberAvatar={user.avatar_url}
+          onMemberUpdate={() => syncFromServer(user)}
         />
       )}
 

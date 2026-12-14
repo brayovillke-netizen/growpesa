@@ -2,9 +2,11 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import { altPhone, normalizePhone } from '@/lib/matchlab/phone';
 import {
   Heart, X, MapPin, MessageCircle, ArrowLeft, Send, RefreshCw,
   Settings, Users, Sparkles, Shield, CheckCircle2, AlertTriangle,
+  Camera, Trash2,
 } from 'lucide-react';
 
 interface MatchLabProfile {
@@ -65,6 +67,7 @@ interface MatchLabProps {
   userPhone: string;
   memberName: string;
   memberAvatar?: string | null;
+  onMemberUpdate?: () => void;
 }
 
 const GENDER_OPTIONS = [
@@ -81,11 +84,20 @@ const LOOKING_OPTIONS = [
 
 const DISTANCE_OPTIONS = [5, 10, 25, 50, 100, 250];
 
-export function MatchLab({ userPhone, memberName }: MatchLabProps) {
+export function MatchLab({
+  userPhone,
+  memberName,
+  memberAvatar,
+  onMemberUpdate,
+}: MatchLabProps) {
   const [profile, setProfile] = useState<MatchLabProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [editingProfile, setEditingProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // ===== Avatar state =====
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(memberAvatar || null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const [tab, setTab] = useState<'discover' | 'matches'>('discover');
   const [discover, setDiscover] = useState<DiscoverProfile[]>([]);
@@ -121,6 +133,10 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
   const [formMaxDist, setFormMaxDist] = useState('50');
   const [locationNote, setLocationNote] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (memberAvatar !== undefined) setAvatarUrl(memberAvatar);
+  }, [memberAvatar]);
+
   // ===== Load profile =====
   const loadProfile = useCallback(async () => {
     if (!userPhone) return;
@@ -132,7 +148,6 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
       const data = await res.json();
       if (data.success && data.profile) {
         setProfile(data.profile);
-        // Populate form
         setFormName(data.profile.display_name || memberName || '');
         setFormAge(String(data.profile.age || 24));
         setFormGender(data.profile.gender || 'male');
@@ -152,8 +167,10 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
         setFormMinAge(String(data.profile.pref_min_age || 18));
         setFormMaxAge(String(data.profile.pref_max_age || 45));
         setFormMaxDist(String(data.profile.max_distance_km || 50));
-      } else if (data.member) {
-        if (data.member.name) setFormName(data.member.name);
+      }
+      if (data.member) {
+        if (data.member.name && !data.profile) setFormName(data.member.name);
+        if (data.member.avatar_url) setAvatarUrl(data.member.avatar_url);
       }
     } catch {
       setError('Could not load MatchLab profile.');
@@ -165,6 +182,73 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  // ===== Avatar upload / remove =====
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !userPhone) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setError('Max image size is 10MB.');
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setUploadingAvatar(true);
+    try {
+      const fileExt = file.name.split('.').pop() || 'jpg';
+      const safePhone = normalizePhone(userPhone).replace(/\D/g, '');
+      const fileName = `${safePhone}-${Date.now()}.${fileExt}`;
+      const { error: upErr } = await supabase.storage
+        .from('avatars')
+        .upload(fileName, file, { upsert: true });
+      if (upErr) throw upErr;
+
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from('avatars').getPublicUrl(fileName);
+
+      const raw = normalizePhone(userPhone);
+      const alt = altPhone(userPhone);
+
+      const { error: updErr } = await supabase
+        .from('members')
+        .update({ avatar_url: publicUrl })
+        .or(`phone.eq.${raw},phone.eq.${alt},phone.eq.${userPhone}`);
+
+      if (updErr) throw updErr;
+
+      setAvatarUrl(publicUrl);
+      setNotice('Profile picture updated!');
+      onMemberUpdate?.();
+    } catch (err: any) {
+      setError(err.message || 'Could not upload photo.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!userPhone) return;
+    setError(null);
+    setNotice(null);
+    setUploadingAvatar(true);
+    try {
+      const raw = normalizePhone(userPhone);
+      const alt = altPhone(userPhone);
+      const { error: updErr } = await supabase
+        .from('members')
+        .update({ avatar_url: null })
+        .or(`phone.eq.${raw},phone.eq.${alt},phone.eq.${userPhone}`);
+      if (updErr) throw updErr;
+      setAvatarUrl(null);
+      setNotice('Profile picture removed.');
+      onMemberUpdate?.();
+    } catch (err: any) {
+      setError(err.message || 'Could not remove photo.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   // ===== Discover =====
   const loadDiscover = useCallback(async () => {
@@ -267,7 +351,7 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
     }
   };
 
-  // ===== Geolocation (rounded) =====
+  // ===== Geolocation (simplified) =====
   const detectLocation = () => {
     setError(null);
     setLocationNote(null);
@@ -281,7 +365,7 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
         const rLng = Math.round(pos.coords.longitude * 100) / 100;
         setFormLat(String(rLat));
         setFormLng(String(rLng));
-        setLocationNote('Area set (rounded to ~1km for privacy)');
+        setLocationNote('Location detected');
       },
       () => {
         setLocationNote(null);
@@ -367,7 +451,6 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
         else setRealtimeStatus('polling');
       });
 
-    // Polling fallback every 3s (Postgres as truth)
     const poll = setInterval(() => {
       loadMessages(activeMatch.match_id);
     }, 3000);
@@ -459,6 +542,62 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
           </div>
         )}
 
+        {notice && (
+          <div className="p-2.5 rounded-xl bg-emerald-500/30 border border-emerald-300/40 text-white text-xs font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {notice}
+          </div>
+        )}
+
+        {/* Profile Picture Upload */}
+        <div className="flex flex-col items-center gap-2 pb-1">
+          <div className="relative">
+            <div className="w-24 h-24 rounded-full overflow-hidden bg-white/20 border-2 border-white/70 flex items-center justify-center text-white font-black text-3xl">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />
+              ) : (
+                (formName?.[0] || memberName?.[0] || '?').toUpperCase()
+              )}
+            </div>
+            <label className="absolute bottom-0 right-0 p-2 bg-white text-rose-600 rounded-full shadow-md cursor-pointer">
+              <Camera className="w-4 h-4" />
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleAvatarUpload}
+                disabled={uploadingAvatar}
+              />
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-[11px] font-bold text-white bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-lg cursor-pointer transition">
+              {uploadingAvatar
+                ? 'Uploading…'
+                : avatarUrl
+                ? 'Change Photo'
+                : 'Add Profile Picture'}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleAvatarUpload}
+                disabled={uploadingAvatar}
+              />
+            </label>
+            {avatarUrl && (
+              <button
+                type="button"
+                onClick={handleRemoveAvatar}
+                disabled={uploadingAvatar}
+                className="text-[11px] font-bold text-rose-100 bg-black/25 hover:bg-black/35 px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Remove
+              </button>
+            )}
+          </div>
+        </div>
+
         <div className="space-y-3 bg-white/10 backdrop-blur rounded-2xl p-4">
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -543,11 +682,11 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
               className="w-full py-2 bg-white/20 border border-white/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
             >
               <MapPin className="w-3.5 h-3.5" />
-              Use my area (rounded to ~1km for privacy)
+              Use My Area
             </button>
             {(formLat || formLng) && (
               <p className="text-[10px] text-pink-100 mt-1">
-                Approx location saved: {formLat}, {formLng}
+                Area set: {formLat}, {formLng}
                 {locationNote ? ` · ${locationNote}` : ''}
               </p>
             )}
@@ -682,7 +821,9 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
             </p>
           ) : (
             messages.map((m) => {
-              const isMine = m.sender_phone === userPhone || m.sender_phone.endsWith(userPhone.slice(1));
+              const isMine =
+                m.sender_phone === userPhone ||
+                m.sender_phone.endsWith(userPhone.slice(1));
               return (
                 <div
                   key={m.id}
@@ -749,12 +890,19 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
   // ===== MAIN MATCHLAB DASHBOARD (DISCOVER / MATCHES) =====
   return (
     <div className="space-y-3">
-      {/* Header card */}
       <div className="rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 p-4 text-white shadow-lg">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-white/20 rounded-xl">
-              <Heart className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-full bg-white/20 overflow-hidden flex items-center justify-center border border-white/30 shrink-0">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={profile.display_name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <Heart className="w-5 h-5" />
+              )}
             </div>
             <div>
               <h3 className="font-black text-base">MatchLab</h3>
@@ -841,7 +989,8 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
                 No reciprocal matches right now
               </p>
               <p className="text-[10px] text-slate-400">
-                Only profiles where you meet each other&apos;s preferences appear here. Try widening your age range or distance in Settings.
+                Only profiles where you meet each other&apos;s preferences appear here. Try
+                widening your age range or distance in Settings.
               </p>
             </div>
           ) : (
@@ -1008,9 +1157,10 @@ export function MatchLab({ userPhone, memberName }: MatchLabProps) {
                   setMatchPopup(null);
                   setTab('matches');
                   loadMatches();
-                  // Wait for matches to load then open
                   setTimeout(async () => {
-                    const res = await fetch(`/api/matchlab/matches?phone=${encodeURIComponent(userPhone)}`);
+                    const res = await fetch(
+                      `/api/matchlab/matches?phone=${encodeURIComponent(userPhone)}`
+                    );
                     const data = await res.json();
                     if (data.success) {
                       const found = (data.matches || []).find(
