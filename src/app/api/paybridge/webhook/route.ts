@@ -302,5 +302,25 @@ export async function POST(req: Request) {
             }).or(`phone.eq.${phoneStr},phone.eq.${altPhone}`);
           }
 
-          const { data: pool } = await supabase.from('treasury_pool').select('pool_balance').eq('id', 1).single();
-          if (pool)
+          const { data: pool } = await supabase
+            .from('treasury_pool')
+            .select('pool_balance')
+            .eq('id', 1)
+            .single();
+          if (pool) {
+            await supabase
+              .from('treasury_pool')
+              .update({ pool_balance: Number(pool.pool_balance) + amt })
+              .eq('id', 1);
+          }
+        }
+        return NextResponse.json({ success: true, message: 'GrowPesa tx completed' });
+      }
+    }
+
+    return NextResponse.json({ success: true, message: 'Webhook no-op' });
+  } catch (error: any) {
+    console.error('Webhook Error:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
