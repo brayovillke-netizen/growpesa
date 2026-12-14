@@ -8,6 +8,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { MinesGame } from '@/components/MinesGame';
 import { CrashGame } from '@/components/CrashGame';
 import { MatchLab } from '@/components/MatchLab';
+import { OkoaModule } from '@/components/OkoaModule';
 import { supabase } from '@/lib/supabase/client';
 import {
   Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
@@ -1634,22 +1635,10 @@ export default function DashboardPage() {
 
       {/* ===== OKOA ===== */}
       {activeView === 'okoa' && (
-        <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-700 p-6 text-white space-y-4 shadow-lg">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-white/20 rounded-2xl"><Wallet className="w-7 h-7" /></div>
-            <div>
-              <h3 className="font-black text-xl">Okoa Comrade</h3>
-              <p className="text-xs text-indigo-100">Turn your audience into your income.</p>
-            </div>
-          </div>
-          <p className="text-xs text-indigo-100 leading-relaxed">
-            Accept M-Pesa tips from fans with 100% credited to your pool balance.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <a href="/okoa" className="py-3 bg-white text-indigo-900 font-black rounded-xl text-xs text-center">Creator Dashboard</a>
-            <a href="/okoa" className="py-3 bg-indigo-900/40 border border-white/20 font-bold rounded-xl text-xs text-center">Create Link</a>
-          </div>
-        </div>
+        <OkoaModule
+          memberPhone={user.phone}
+          memberName={user.name}
+        />
       )}
 
       {/* ===== CASINO ===== */}
