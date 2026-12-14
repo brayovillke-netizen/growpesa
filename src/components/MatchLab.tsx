@@ -6,7 +6,7 @@ import { altPhone, normalizePhone } from '@/lib/matchlab/phone';
 import {
   Heart, X, MapPin, MessageCircle, ArrowLeft, Send, RefreshCw,
   Settings, Users, Sparkles, Shield, CheckCircle2, AlertTriangle,
-  Camera, Trash2,
+  Camera, Trash2, ImagePlus,
 } from 'lucide-react';
 
 interface MatchLabProfile {
@@ -59,6 +59,8 @@ interface ChatMessage {
   match_id: string;
   sender_phone: string;
   content: string;
+  media_url?: string | null;
+  message_type?: string;
   read_at: string | null;
   created_at: string;
 }
@@ -95,7 +97,6 @@ export function MatchLab({
   const [editingProfile, setEditingProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // ===== Avatar state =====
   const [avatarUrl, setAvatarUrl] = useState<string | null>(memberAvatar || null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
@@ -113,13 +114,14 @@ export function MatchLab({
   const [sending, setSending] = useState(false);
   const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'live' | 'polling'>('polling');
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const chatFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [matchPopup, setMatchPopup] = useState<DiscoverProfile | null>(null);
   const [swipingPhone, setSwipingPhone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // ===== Profile form state =====
+  // Profile form state
   const [formName, setFormName] = useState(memberName || '');
   const [formAge, setFormAge] = useState('24');
   const [formGender, setFormGender] = useState<'male' | 'female' | 'other'>('male');
@@ -351,7 +353,7 @@ export function MatchLab({
     }
   };
 
-  // ===== Geolocation (simplified) =====
+  // ===== Geolocation =====
   const detectLocation = () => {
     setError(null);
     setLocationNote(null);
@@ -494,6 +496,55 @@ export function MatchLab({
       loadMessages(activeMatch.match_id);
     } catch (e: any) {
       setError(e.message || 'Could not send message.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const sendChatPhoto = async (file: File) => {
+    if (!activeMatch || !userPhone || sending) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setError('Max image size is 10MB.');
+      return;
+    }
+    setSending(true);
+    setError(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('matchId', activeMatch.match_id);
+      fd.append('phone', userPhone);
+
+      const upRes = await fetch('/api/matchlab/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      const upData = await upRes.json();
+      if (!upRes.ok || !upData.success) {
+        throw new Error(upData.error || 'Photo upload failed');
+      }
+
+      const res = await fetch('/api/matchlab/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          matchId: activeMatch.match_id,
+          phone: userPhone,
+          content: '',
+          mediaUrl: upData.mediaUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Message send failed');
+      }
+
+      setMessages((prev) =>
+        prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message]
+      );
+      loadMessages(activeMatch.match_id);
+    } catch (e: any) {
+      setError(e.message || 'Could not send photo.');
     } finally {
       setSending(false);
     }
@@ -836,7 +887,17 @@ export function MatchLab({
                         : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-bl-sm'
                     }`}
                   >
-                    <p className="break-words whitespace-pre-wrap">{m.content}</p>
+                    {m.media_url && (
+                      <img
+                        src={m.media_url}
+                        alt="Chat photo"
+                        className="rounded-xl max-h-56 max-w-full object-cover mb-1 cursor-pointer"
+                        onClick={() => window.open(m.media_url!, '_blank')}
+                      />
+                    )}
+                    {m.content && (
+                      <p className="break-words whitespace-pre-wrap">{m.content}</p>
+                    )}
                     <p
                       className={`text-[8px] mt-0.5 ${
                         isMine ? 'text-emerald-900/70' : 'text-slate-400'
@@ -863,6 +924,26 @@ export function MatchLab({
 
         <div className="p-2 border-t border-slate-200 dark:border-slate-800 flex gap-2 bg-white dark:bg-slate-900">
           <input
+            ref={chatFileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) sendChatPhoto(f);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => chatFileInputRef.current?.click()}
+            disabled={sending}
+            className="px-3 bg-slate-200 dark:bg-slate-800 text-pink-500 rounded-xl flex items-center justify-center disabled:opacity-40"
+            title="Send Photo"
+          >
+            <ImagePlus className="w-4 h-4" />
+          </button>
+          <input
             type="text"
             value={messageInput}
             onChange={(e) => setMessageInput(e.target.value)}
@@ -887,7 +968,7 @@ export function MatchLab({
     );
   }
 
-  // ===== MAIN MATCHLAB DASHBOARD (DISCOVER / MATCHES) =====
+  // ===== MAIN MATCHLAB DASHBOARD =====
   return (
     <div className="space-y-3">
       <div className="rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 p-4 text-white shadow-lg">
@@ -960,7 +1041,7 @@ export function MatchLab({
         </div>
       )}
 
-      {/* ===== DISCOVER TAB ===== */}
+      {/* DISCOVER TAB */}
       {tab === 'discover' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
@@ -1058,7 +1139,7 @@ export function MatchLab({
         </div>
       )}
 
-      {/* ===== MATCHES TAB ===== */}
+      {/* MATCHES TAB */}
       {tab === 'matches' && (
         <div className="space-y-2">
           {loadingMatches && matches.length === 0 ? (
@@ -1119,7 +1200,7 @@ export function MatchLab({
         </div>
       )}
 
-      {/* ===== MATCH POPUP ===== */}
+      {/* MATCH POPUP */}
       {matchPopup && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 text-center space-y-4 border border-slate-200 dark:border-slate-700">

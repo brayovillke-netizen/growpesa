@@ -20,7 +20,6 @@ export async function GET(req: Request) {
 
     const phone = normalizePhone(rawPhone);
 
-    // Verify participant
     const { data: match } = await supabase
       .from('matchlab_matches')
       .select('id, user_a_phone, user_b_phone')
@@ -35,7 +34,7 @@ export async function GET(req: Request) {
 
     const { data: messages, error } = await supabase
       .from('matchlab_messages')
-      .select('id, match_id, sender_phone, content, read_at, created_at')
+      .select('id, match_id, sender_phone, content, media_url, message_type, read_at, created_at')
       .eq('match_id', matchId)
       .order('created_at', { ascending: true });
 
@@ -58,19 +57,23 @@ export async function POST(req: Request) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    const { matchId, phone: rawPhone, content } = await req.json();
-    if (!matchId || !rawPhone || !content) {
+    const { matchId, phone: rawPhone, content, mediaUrl } = await req.json();
+    if (!matchId || !rawPhone) {
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
     }
 
-    const text = String(content).trim();
-    if (text.length < 1 || text.length > 2000) {
-      return NextResponse.json({ error: 'Message must be 1–2000 chars' }, { status: 400 });
+    const text = content ? String(content).trim() : '';
+    const media = mediaUrl ? String(mediaUrl).trim() : '';
+
+    if (!text && !media) {
+      return NextResponse.json({ error: 'Message text or photo is required' }, { status: 400 });
+    }
+    if (text.length > 2000) {
+      return NextResponse.json({ error: 'Message must be max 2000 chars' }, { status: 400 });
     }
 
     const phone = normalizePhone(rawPhone);
 
-    // Verify participant
     const { data: match } = await supabase
       .from('matchlab_matches')
       .select('id, user_a_phone, user_b_phone, is_active')
@@ -90,8 +93,10 @@ export async function POST(req: Request) {
         match_id: matchId,
         sender_phone: phone,
         content: text,
+        media_url: media || null,
+        message_type: media ? 'image' : 'text',
       })
-      .select('id, match_id, sender_phone, content, read_at, created_at')
+      .select('id, match_id, sender_phone, content, media_url, message_type, read_at, created_at')
       .single();
 
     if (insertErr || !inserted) throw new Error(insertErr?.message || 'Failed to send');
