@@ -12,7 +12,7 @@ import { supabase } from '@/lib/supabase/client';
 import {
   Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
   Camera, Trash2, CheckCircle2, Eye, EyeOff, ArrowLeft, Lock, Landmark,
-  TrendingUp, Gamepad2, Heart, Wallet, ChevronRight
+  TrendingUp, Gamepad2, Heart, Wallet, ChevronRight, Sparkles
 } from 'lucide-react';
 
 interface LedgerItem {
@@ -1268,22 +1268,33 @@ export default function DashboardPage() {
 
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
             <p className="text-xs font-black uppercase tracking-wider text-slate-500 mb-3">Quick Actions</p>
-            <div className="grid grid-cols-4 gap-3 text-center">
+            <div className="grid grid-cols-5 gap-2 text-center">
               <button onClick={() => setIsDepositOpen(true)} className="flex flex-col items-center gap-1.5">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center"><PlusCircle className="w-5 h-5" /></div>
-                <span className="text-[10px] font-bold">Deposit</span>
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center"><PlusCircle className="w-5 h-5" /></div>
+                <span className="text-[9px] font-bold">Deposit</span>
               </button>
               <button onClick={() => setActiveView('withdraw')} className="flex flex-col items-center gap-1.5">
-                <div className="w-11 h-11 rounded-2xl bg-blue-500/15 text-blue-500 flex items-center justify-center"><Landmark className="w-5 h-5" /></div>
-                <span className="text-[10px] font-bold">Withdraw</span>
+                <div className="w-10 h-10 rounded-2xl bg-blue-500/15 text-blue-500 flex items-center justify-center"><Landmark className="w-5 h-5" /></div>
+                <span className="text-[9px] font-bold">Withdraw</span>
               </button>
               <button onClick={() => setActiveView('vault')} className="flex flex-col items-center gap-1.5">
-                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><Lock className="w-5 h-5" /></div>
-                <span className="text-[10px] font-bold">Vault</span>
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><Lock className="w-5 h-5" /></div>
+                <span className="text-[9px] font-bold">Vault</span>
               </button>
               <button onClick={() => setActiveView('loans')} className="flex flex-col items-center gap-1.5">
-                <div className="w-11 h-11 rounded-2xl bg-purple-500/15 text-purple-500 flex items-center justify-center"><TrendingUp className="w-5 h-5" /></div>
-                <span className="text-[10px] font-bold">Loans</span>
+                <div className="w-10 h-10 rounded-2xl bg-purple-500/15 text-purple-500 flex items-center justify-center"><TrendingUp className="w-5 h-5" /></div>
+                <span className="text-[9px] font-bold">Loans</span>
+              </button>
+              <button onClick={() => setActiveView('packages')} className="flex flex-col items-center gap-1.5 relative">
+                <div className="w-10 h-10 rounded-2xl bg-pink-500/15 text-pink-500 flex items-center justify-center">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <span className="text-[9px] font-bold">Packages</span>
+                {activeSubscriptions.length > 0 && (
+                  <span className="absolute -top-1 -right-0.5 bg-pink-500 text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center">
+                    {activeSubscriptions.length}
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -1309,24 +1320,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-gradient-to-br from-purple-600 via-fuchsia-600 to-pink-600 p-4 shadow-lg text-white relative overflow-hidden">
-            <div className="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-white/10 blur-xl" />
-            <div className="flex justify-between items-center relative">
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-wider text-purple-100">My Packages</p>
-                <p className="text-2xl font-black mt-0.5">
-                  {formatMoney(packageEarnings)}
-                </p>
-                <p className="text-[10px] font-bold text-purple-100/80">Total Growth</p>
-              </div>
-              <button
-                onClick={() => setActiveView('packages')}
-                className="px-3.5 py-2 bg-white text-purple-700 font-black rounded-xl text-xs flex items-center gap-1 shadow-md active:scale-95 transition"
-              >
-                Manage ({activeSubscriptions.length}) <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+
 
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
             <div className="flex justify-between items-center">
@@ -1529,22 +1523,19 @@ export default function DashboardPage() {
             </span>
           </div>
 
-          {/* Loan Limit + eligibility strip */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+          {/* Loan Limit card (full width) */}
+          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between">
+            <div>
               <p className="text-[9px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                Loan Limit
+                Available Loan Limit
               </p>
-              <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
                 {formatMoney(calculatedMaxLimit)}
               </p>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-              <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">
-                Days Active
-              </p>
-              <p className="text-lg font-black">{daysActive} <span className="text-[10px] font-bold text-slate-400">days</span></p>
-            </div>
+            <span className="text-[9px] font-black px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+              {meetsBaseEligibility ? 'Eligible' : hasUnpaidLoan ? 'Loan Active' : 'Building'}
+            </span>
           </div>
 
           {activeLoan ? (
@@ -1614,31 +1605,21 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* Stage ladder small text */}
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
-            <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-              How stages work
-            </p>
-            {[
-              { stage: 1, name: 'Starter', req: '4 weeks active + KES 400 total deposited' },
-              { stage: 2, name: 'Advanced', req: '1 completed loan + 28 days active' },
-              { stage: 3, name: 'Trusted', req: '2 completed loans + 60 days active' },
-              { stage: 4, name: 'Established', req: '3 completed loans + 120 days active' },
-            ].map((s) => (
-              <div
-                key={s.stage}
-                className={`flex items-center justify-between text-[10px] font-bold px-2 py-1 rounded-lg ${
-                  currentStage === s.stage
-                    ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <span>Stage {s.stage} · {s.name}</span>
-                <span className="text-right opacity-80">{s.req}</span>
-              </div>
-            ))}
-            <p className="text-[9px] text-slate-400 pt-1">
-              Deposited so far: {formatMoney(user.total_deposited || 0)} · Completed loans: {completedLoans}
+          {/* Single motivational next-stage hint */}
+          <div className="rounded-xl bg-purple-500/10 border border-purple-500/25 p-3 flex items-center gap-2.5">
+            <Sparkles className="w-4 h-4 text-purple-500 shrink-0" />
+            <p className="text-[11px] font-bold text-purple-700 dark:text-purple-300 leading-snug">
+              {currentStage === 1
+                ? completedLoans === 0
+                  ? meetsBaseEligibility
+                    ? 'Take your first loan and repay on time to advance to Stage 2 · Advanced!'
+                    : `Deposit KES ${Math.max(0, 400 - (user?.total_deposited || 0)).toFixed(0)} more & stay active ${Math.max(0, 28 - daysActive)}d to unlock your first loan.`
+                  : 'Repay 1 loan & stay active 28 days to reach Stage 2 · Advanced.'
+                : currentStage === 2
+                ? `Complete ${Math.max(0, 2 - completedLoans)} more loan(s) & ${Math.max(0, 60 - daysActive)}d active to unlock Stage 3 · Trusted.`
+                : currentStage === 3
+                ? `Complete ${Math.max(0, 3 - completedLoans)} more loan(s) & ${Math.max(0, 120 - daysActive)}d active to reach Stage 4 · Established.`
+                : 'You are at the top stage! Keep repaying early to grow your limit. 🎉'}
             </p>
           </div>
         </div>
