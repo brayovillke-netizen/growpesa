@@ -9,7 +9,11 @@ import { MinesGame } from '@/components/MinesGame';
 import { CrashGame } from '@/components/CrashGame';
 import { MatchLab } from '@/components/MatchLab';
 import { supabase } from '@/lib/supabase/client';
-
+import {
+  Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
+  Camera, Trash2, CheckCircle2, Eye, EyeOff, ArrowLeft, Lock, Landmark,
+  TrendingUp, Gamepad2, Heart, Wallet, Sparkles
+} from 'lucide-react';
 
 interface LedgerItem {
   id: string;
@@ -939,8 +943,7 @@ export default function DashboardPage() {
   else if (completedLoans >= 2 && daysActive >= 60) { currentStage = 3; stageName = 'Trusted'; }
   else if (completedLoans >= 1 && daysActive >= 28) { currentStage = 2; stageName = 'Advanced'; }
 
-  // ===== Option B: Auto Loan Limit =====
-  // Stage multipliers & caps; admin override via members.loan_limit > 0 still wins
+  // Option B: Auto Loan Limit (admin override via user.loan_limit > 0)
   const STAGE_MULTIPLIERS: Record<number, number> = { 1: 0.15, 2: 0.25, 3: 0.35, 4: 0.50 };
   const STAGE_CAPS: Record<number, number> = { 1: 1000, 2: 3000, 3: 8000, 4: 20000 };
   const autoLoanLimit = Math.floor((user?.total_deposited || 0) * (STAGE_MULTIPLIERS[currentStage] || 0.15));
@@ -1121,7 +1124,6 @@ export default function DashboardPage() {
   const displayLedger = ledger.filter((i) => !['FAILED', 'REJECTED'].includes(i.status));
   const recentActivity = displayLedger.slice(0, 5);
   const activeLocks = ledger.filter((i) => i.type === 'Lock Savings' && i.status === 'COMPLETED');
-  
   const firstName = user?.name ? user.name.split(' ')[0] : 'Member';
 
   const referralLink = `https://growpesa.co.ke?ref=${user?.referral_code || ''}`;
@@ -1275,6 +1277,7 @@ export default function DashboardPage() {
             </div>
           )}
 
+          {/* QUICK ACTIONS (5 tabs incl. Packages) */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
             <p className="text-xs font-black uppercase tracking-wider text-slate-500 mb-3">Quick Actions</p>
             <div className="grid grid-cols-5 gap-2 text-center">
@@ -1329,8 +1332,6 @@ export default function DashboardPage() {
             </div>
           </div>
 
-
-
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
             <div className="flex justify-between items-center">
               <p className="text-xs font-black uppercase text-slate-500">Recent Activity</p>
@@ -1349,8 +1350,8 @@ export default function DashboardPage() {
                       <p className="text-[9px] text-slate-400">{item.date} · {item.code.slice(0, 10)}</p>
                     </div>
                     <div className="text-right">
-                      <p className={`font-black text-xs ${item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') ? 'text-emerald-500' : 'text-rose-500'}`}>
-                        {item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') ? '+' : '-'}{formatMoney(item.amount)}
+                      <p className={`font-black text-xs ${item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') || item.type.includes('Referral') ? 'text-emerald-500' : 'text-rose-500'}`}>
+                        {item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') || item.type.includes('Referral') ? '+' : '-'}{formatMoney(item.amount)}
                       </p>
                       <p className="text-[9px] font-bold text-slate-400">{item.status}</p>
                     </div>
@@ -1384,7 +1385,7 @@ export default function DashboardPage() {
             return (
               <div
                 key={sub.tierId}
-                className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950 dark:from-slate-900 dark:to-slate-950 border border-purple-500/30 p-4 space-y-3 shadow-lg relative overflow-hidden"
+                className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950 border border-purple-500/30 p-4 space-y-3 shadow-lg relative overflow-hidden"
               >
                 <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-purple-500/20 blur-2xl" />
                 <div className="flex justify-between items-center relative">
@@ -1532,7 +1533,6 @@ export default function DashboardPage() {
             </span>
           </div>
 
-          {/* Loan Limit card (full width) */}
           <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between">
             <div>
               <p className="text-[9px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -1625,7 +1625,7 @@ export default function DashboardPage() {
                 : currentStage === 2
                 ? '🔥 Great progress! Complete your next loan on time to unlock up to KES 8,000 at Trusted stage.'
                 : currentStage === 3
-                ? '🚀 You\'re almost at the top! Keep repaying early to reach Established stage with limits up to KES 20,000.'
+                ? "🚀 You're almost at the top! Keep repaying early to reach Established stage with limits up to KES 20,000."
                 : '👑 Top tier unlocked! Keep repaying early to grow your score and enjoy priority loan approvals.'}
             </p>
           </div>
@@ -1687,7 +1687,6 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Crash Game */}
           <CrashGame
             userPhone={user.phone}
             gamblingBalance={Number(user.gambling_balance) || 0}
@@ -1696,7 +1695,6 @@ export default function DashboardPage() {
             onOpenTopup={() => setShowTopupModal(true)}
           />
 
-          {/* Mines Game */}
           <MinesGame
             userPhone={user.phone}
             gamblingBalance={Number(user.gambling_balance) || 0}
@@ -1704,7 +1702,6 @@ export default function DashboardPage() {
             onBalanceChange={() => syncFromServer(user)}
           />
 
-          {/* Game transactions */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
             <p className="text-xs font-black uppercase text-slate-500">Game Transactions</p>
             {gameTransactions.length === 0 ? (
@@ -1722,6 +1719,7 @@ export default function DashboardPage() {
                 tx.type === 'MINES_BUST' ? 'Mines Bust' :
                 tx.type === 'CRASH_BET' ? 'Crash Bet' :
                 tx.type === 'CRASH_CASHOUT' ? 'Crash Cashout' :
+                tx.type === 'MATCHLAB_SUB' ? 'MatchLab Premium' :
                 tx.type;
               return (
                 <div key={tx.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
