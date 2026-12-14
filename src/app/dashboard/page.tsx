@@ -301,6 +301,12 @@ export default function DashboardPage() {
     try {
       const parsed = JSON.parse(saved) as MemberUser;
       if (parsed.role === 'admin') { window.location.replace('/admin'); return; }
+      // Stage 2: require a valid JWT to load the dashboard
+      const jwt = localStorage.getItem('growpesa_jwt');
+      if (!jwt) {
+        localStorage.removeItem('growpesa_auth_user');
+        return;
+      }
       setUser(parsed);
       setPhoneInput(parsed.phone);
       lastActivityRef.current = Date.now();
@@ -327,6 +333,7 @@ export default function DashboardPage() {
       if (Date.now() - lastActivityRef.current > 300000) {
         setUser(null); setLedger([]); setActiveSubscriptions([]); setActiveLoan(null); setMainPool(0);
         localStorage.removeItem('growpesa_auth_user');
+        localStorage.removeItem('growpesa_jwt');
         setMessage('Logged out due to 5 minutes inactivity.');
         setAuthMode('login');
       }
@@ -596,61 +603,79 @@ export default function DashboardPage() {
     if (cleanPhone.length < 10) return setAuthError('Enter a valid 10-digit phone.');
     if (cleanPin.length < 4) return setAuthError('Enter your 4-digit PIN.');
 
-    if ((cleanPhone === '0700413388' || cleanPhone === '254700413388') && cleanPin === '6200') {
-      localStorage.setItem('growpesa_auth_user', JSON.stringify({ phone: cleanPhone, name: 'Brian Kegode (Admin)', role: 'admin' }));
-      document.cookie = 'growpesa_admin_token=secure_admin_6200; path=/; max-age=86400; SameSite=Lax';
-      window.location.replace('/admin');
-      return;
-    }
-
     setLoading(true);
-    const { data, error } = await supabase.from('members').select('*').eq('phone', cleanPhone).single();
-    setLoading(false);
-    if (error || !data) return setAuthError('Member not found. Please sign up.');
-    if (data.pin !== cleanPin) return setAuthError('Incorrect PIN.');
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: cleanPhone, pin: cleanPin }),
+      });
+      const data = await res.json();
+      setLoading(false);
+      if (!res.ok || !data.success) {
+        return setAuthError(data.error || 'Login failed.');
+      }
 
-    let refCode = data.referral_code;
-    if (!refCode) {
-      refCode = generateReferralCode(data.full_name);
-      await supabase.from('members').update({ referral_code: refCode }).eq('phone', data.phone);
+      if (data.token) localStorage.setItem('growpesa_jwt', data.token);
+
+      if (data.user.role === 'admin') {
+        localStorage.setItem('growpesa_auth_user', JSON.stringify(data.user));
+        document.cookie = 'growpesa_admin_token=secure_admin_6200; path=/; max-age=86400; SameSite=Lax';
+        window.location.replace('/admin');
+        return;
+      }
+
+      const loggedInUser: MemberUser = {
+        phone: data.user.phone,
+        name: data.user.name,
+        role: data.user.role,
+        joined_at: data.user.joined_at,
+        account_status: data.user.account_status,
+        loan_limit: data.user.loan_limit,
+        total_deposited: data.user.total_deposited,
+        referrals_rewarded_count: data.user.referrals_rewarded_count,
+        referral_code: data.user.referral_code,
+        avatar_url: data.user.avatar_url,
+        gambling_balance: data.user.gambling_balance,
+      };
+      localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
+      setUser(loggedInUser);
+      setPhoneInput(loggedInUser.phone);
+      lastActivityRef.current = Date.now();
+    } catch {
+      setLoading(false);
+      setAuthError('Connection error. Please try again.');
     }
-
-    const loggedInUser: MemberUser = {
-      phone: data.phone,
-      name: data.full_name,
-      role: data.role,
-      joined_at: data.created_at,
-      account_status: data.account_status || 'active',
-      loan_limit: Number(data.loan_limit) || 0,
-      total_deposited: Number(data.total_deposited) || 0,
-      referrals_rewarded_count: Number(data.referrals_rewarded_count) || 0,
-      referral_code: refCode,
-      avatar_url: data.avatar_url,
-      gambling_balance: Number(data.gambling_balance) || 0,
-    };
-    localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
-    setUser(loggedInUser);
-    setPhoneInput(loggedInUser.phone);
-    lastActivityRef.current = Date.now();
   };
 
   const handleBiometricLogin = async () => {
     setLoading(true);
     const savedPhone = await loginWithBiometrics();
     if (!savedPhone) { setLoading(false); return setAuthError('Biometric login failed.'); }
-    const { data, error } = await supabase.from('members').select('*').eq('phone', savedPhone).single();
-    setLoading(false);
-    if (error || !data) return setAuthError('Member not found.');
-    const loggedInUser: MemberUser = {
-      phone: data.phone, name: data.full_name, role: data.role, joined_at: data.created_at,
-      account_status: data.account_status || 'active', loan_limit: Number(data.loan_limit) || 0,
-      total_deposited: Number(data.total_deposited) || 0, referrals_rewarded_count: Number(data.referrals_rewarded_count) || 0,
-      referral_code: data.referral_code, avatar_url: data.avatar_url,
-      gambling_balance: Number(data.gambling_balance) || 0,
-    };
-    localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
-    setUser(loggedInUser);
-    setPhoneInput(loggedInUser.phone);
+
+    // Biometric unlock → restore the JWT + user that were stored at PIN login
+    const storedJwt = localStorage.getItem('growpesa_jwt');
+    const storedUser = localStorage.getItem('growpesa_auth_user');
+
+    if (!storedJwt || !storedUser) {
+      setLoading(false);
+      return setAuthError('Please log in with your PIN once to enable biometric login.');
+    }
+
+    try {
+      const parsed = JSON.parse(storedUser) as MemberUser;
+      if (parsed.phone !== savedPhone) {
+        setLoading(false);
+        return setAuthError('Biometric mismatch. Please log in with PIN.');
+      }
+      setUser(parsed);
+      setPhoneInput(parsed.phone);
+      lastActivityRef.current = Date.now();
+      setLoading(false);
+    } catch {
+      setLoading(false);
+      setAuthError('Could not restore session. Please log in with PIN.');
+    }
   };
 
   const handleSignUp = async (e: React.FormEvent) => {
@@ -665,26 +690,30 @@ export default function DashboardPage() {
     if (!regIsAdult) return setAuthError('Confirm you are above 18.');
 
     setLoading(true);
-    const { data: existing } = await supabase.from('members').select('phone').eq('phone', cleanPhone).single();
-    if (existing) { setLoading(false); return setAuthError('Phone already registered.'); }
-
-    let referredBy = null;
-    if (cleanReferral) {
-      const { data: refData } = await supabase.from('members').select('phone').eq('referral_code', cleanReferral).single();
-      if (!refData) { setLoading(false); return setAuthError('Invalid referral code.'); }
-      referredBy = refData.phone;
+    try {
+      const res = await fetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: regName.trim(),
+          phone: cleanPhone,
+          pin: regPin,
+          referralCode: cleanReferral || undefined,
+          isAdult: regIsAdult,
+        }),
+      });
+      const data = await res.json();
+      setLoading(false);
+      if (!res.ok || !data.success) {
+        return setAuthError(data.error || 'Signup failed.');
+      }
+      setAuthMode('login');
+      setLoginPhone(cleanPhone);
+      showToast('success', 'Registration successful! Please log in.');
+    } catch {
+      setLoading(false);
+      setAuthError('Connection error. Please try again.');
     }
-
-    const newRefCode = generateReferralCode(regName);
-    const { error } = await supabase.from('members').insert({
-      phone: cleanPhone, full_name: regName.trim(), pin: regPin, role: 'member',
-      savings_balance: 0, loan_limit: 0, total_deposited: 0, account_status: 'active',
-      referred_by: referredBy, referrals_rewarded_count: 0, referral_code: newRefCode,
-    });
-    setLoading(false);
-    if (error) return setAuthError(error.message);
-    setAuthMode('login'); setLoginPhone(cleanPhone);
-    showToast('success', 'Registration successful! Please log in.');
   };
 
   const handleChangePin = async () => {
@@ -733,6 +762,7 @@ export default function DashboardPage() {
   const handleLogout = () => {
     setUser(null); setLedger([]); setActiveSubscriptions([]); setActiveLoan(null); setMainPool(0);
     localStorage.removeItem('growpesa_auth_user');
+    localStorage.removeItem('growpesa_jwt');
   };
 
   const handleDeposit = async () => {
