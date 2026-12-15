@@ -21,11 +21,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/okoa-icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/okoa-icon-512.png", sizes: "512x512", type: "image/png" },
+      { url: "/okoa-icon-192-v2.png", sizes: "192x192", type: "image/png" },
+      { url: "/okoa-icon-512-v2.png", sizes: "512x512", type: "image/png" },
     ],
     apple: [
-      { url: "/okoa-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/okoa-icon-192-v2.png", sizes: "192x192", type: "image/png" },
     ],
   },
   openGraph: {
