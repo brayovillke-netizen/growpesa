@@ -11,13 +11,13 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://growpesa.co.ke"),
-  title: "Okoa Comrade",
-  description: "Turn your audience into your income. Accept tips in seconds.",
+  title: "Buy Me Soda 🥤",
+  description: "Buy me a soda via M-Pesa. 100% goes directly to the creator.",
   manifest: "/okoa-manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Okoa",
+    title: "Buy Me Soda",
   },
   icons: {
     icon: [
@@ -29,16 +29,16 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: "Okoa Comrade",
-    description: "Turn your audience into your income. Accept tips in seconds.",
+    title: "Buy Me Soda 🥤",
+    description: "Buy me a soda via M-Pesa. 100% goes directly to the creator.",
     url: "https://growpesa.co.ke/okoa",
-    siteName: "Okoa Comrade",
+    siteName: "Buy Me Soda",
     images: [
       {
         url: "https://growpesa.co.ke/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Okoa Comrade",
+        alt: "Buy Me Soda 🥤",
       },
     ],
     locale: "en_KE",
@@ -46,8 +46,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Okoa Comrade",
-    description: "Turn your audience into your income. Accept tips in seconds.",
+    title: "Buy Me Soda 🥤",
+    description: "Buy me a soda via M-Pesa. 100% goes directly to the creator.",
     images: ["https://growpesa.co.ke/og-image.png"],
   },
 };

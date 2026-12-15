@@ -95,6 +95,7 @@ interface ActiveLoan {
 }
 
 const ADMIN_PHONE = '0700413388';
+const GROWPESA_X_URL = 'https://x.com/growpesax';
 
 const PACKAGE_TIERS: PackageTier[] = [
   { id: 1, name: 'Bronze', entry: 200, dailyLimit: 20, lockDays: 12, groupCut: 2, netSweep: 18, totalPayout: 240, roi: 40, icon: '🥉' },
@@ -1362,7 +1363,7 @@ export default function DashboardPage() {
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <span className="text-xs font-black uppercase tracking-wider text-emerald-500">
-            {activeView === 'vault' ? 'Vault & Locks' : activeView === 'withdraw' ? 'Withdraw' : activeView === 'loans' ? 'Loans' : activeView === 'packages' ? 'Packages' : activeView.toUpperCase()}
+            {activeView === 'vault' ? 'Vault & Locks' : activeView === 'withdraw' ? 'Withdraw' : activeView === 'loans' ? 'Loans' : activeView === 'packages' ? 'Packages' : activeView === 'okoa' ? 'BUY ME SODA 🥤' : activeView.toUpperCase()}
           </span>
         </div>
       )}
@@ -1447,8 +1448,8 @@ export default function DashboardPage() {
             <p className="text-xs font-black uppercase tracking-wider text-slate-500 px-1">GrowPesa Ecosystem</p>
             <div className="grid grid-cols-3 gap-2">
               <button onClick={() => setActiveView('okoa')} className="p-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-700 text-white text-left shadow-md">
-                <Wallet className="w-5 h-5 mb-2" />
-                <p className="text-xs font-black">Okoa</p>
+                <span className="text-lg block mb-1">🥤</span>
+                <p className="text-xs font-black">Buy Me Soda</p>
                 <p className="text-[9px] text-indigo-200 mt-0.5">Creator Tips</p>
               </button>
               <button onClick={() => setActiveView('casino')} className="p-3 rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 text-white text-left shadow-md">
@@ -2076,6 +2077,19 @@ export default function DashboardPage() {
                 </div>
                 <button onClick={handleShareReferral} className="w-full py-1.5 bg-indigo-500/20 text-indigo-500 font-bold rounded-lg text-xs">Share Invite Link</button>
               </div>
+
+              <a
+                href={GROWPESA_X_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between bg-slate-100 dark:bg-slate-950 p-3 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 transition"
+              >
+                <span className="text-sm font-bold flex items-center gap-2">
+                  <span className="w-5 h-5 rounded-md bg-black text-white text-xs font-black flex items-center justify-center">𝕏</span>
+                  Follow <span className="text-slate-500 dark:text-slate-400">@growpesax</span>
+                </span>
+                <span className="text-[10px] font-black text-sky-500">Open ↗</span>
+              </a>
 
               {bioSupported && (
                 <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-950 p-3 rounded-xl">

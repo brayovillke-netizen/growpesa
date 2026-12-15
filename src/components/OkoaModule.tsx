@@ -84,7 +84,6 @@ export function OkoaModule({
         fetchWallet(parsed.id);
       } catch {}
     } else if (saved && !jwt) {
-      // Stale session from before Stage 2 — force re-login
       localStorage.removeItem('okoa_creator');
     }
   }, []);
@@ -116,7 +115,6 @@ export function OkoaModule({
     fetchTips();
   };
 
-  // ===== REGISTER → /api/okoa/register (service role) =====
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -151,7 +149,6 @@ export function OkoaModule({
     }
   };
 
-  // ===== LOGIN → /api/okoa/login (service role) =====
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -251,7 +248,7 @@ export function OkoaModule({
 
   const handleShare = async () => {
     const shareData = {
-      title: 'Support my hustle on Okoa Comrade!',
+      title: 'Buy me a soda 🥤!',
       text: `Drop a tip via M-Pesa to keep me creating. 100% goes directly to me!`,
       url: `https://growpesa.co.ke/okoa/${creator.username}`,
     };
@@ -286,7 +283,7 @@ export function OkoaModule({
       }
       const pngFile = canvas.toDataURL('image/png');
       const downloadLink = document.createElement('a');
-      downloadLink.download = `okoa-qr-${creator.username}.png`;
+      downloadLink.download = `soda-qr-${creator.username}.png`;
       downloadLink.href = pngFile;
       downloadLink.click();
     };
@@ -434,7 +431,7 @@ export function OkoaModule({
                 <h1 className="text-2xl font-black">
                   Hello, {(creator.full_name || 'Creator').split(' ')[0]} 👋
                 </h1>
-                <p className="text-sm text-slate-400">Your Okoa Dashboard</p>
+                <p className="text-sm text-slate-400">Your Buy Me Soda Jar 🥤</p>
               </div>
             </div>
             <button
@@ -495,7 +492,7 @@ export function OkoaModule({
 
           {/* Link & QR Code */}
           <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 text-center space-y-4">
-            <h3 className="font-black text-lg text-white">Your Tipping Link</h3>
+            <h3 className="font-black text-lg text-white">Your Soda Link 🥤</h3>
             <div className="flex items-center gap-2 bg-slate-950 p-2 rounded-xl border border-slate-700">
               <input
                 type="text"
@@ -520,7 +517,7 @@ export function OkoaModule({
                 size={150}
               />
               <p className="text-[10px] text-slate-600 font-bold mt-2 uppercase tracking-wider">
-                Scan to Tip
+                Scan to Buy Soda
               </p>
             </div>
 
@@ -545,7 +542,7 @@ export function OkoaModule({
             className="w-full py-3 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold rounded-2xl flex items-center justify-center gap-2 transition"
           >
             <Activity className="w-5 h-5 text-indigo-400" />
-            View Tip Activity
+            View Soda Activity
           </button>
 
           <PushNotificationManager userPhone={creator.phone} />
@@ -556,7 +553,7 @@ export function OkoaModule({
               <div className="max-w-md mx-auto w-full h-full flex flex-col bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
                 <div className="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/80">
                   <h3 className="font-black text-lg text-white flex items-center gap-2">
-                    <Activity className="w-5 h-5 text-indigo-400" /> Tip Activity
+                    <Activity className="w-5 h-5 text-indigo-400" /> Soda Activity
                   </h3>
                   <button
                     onClick={() => setShowActivityModal(false)}
@@ -573,7 +570,7 @@ export function OkoaModule({
                     </div>
                   ) : tips.length === 0 ? (
                     <div className="text-center py-10 opacity-60">
-                      <span className="text-4xl mb-3 block">💸</span>
+                      <span className="text-4xl mb-3 block">🥤</span>
                       <p className="text-sm font-bold text-white">No tips received yet.</p>
                       <p className="text-xs text-slate-400 mt-1">
                         Share your link to start earning!
@@ -714,7 +711,7 @@ export function OkoaModule({
             </div>
           )}
 
-          {/* WITHDRAW MODAL (Service Fee hidden from UI) */}
+          {/* WITHDRAW MODAL */}
           {showWithdrawModal && (
             <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
               <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl relative">
@@ -778,10 +775,10 @@ export function OkoaModule({
 
       <div className="w-full max-w-sm space-y-6">
         <div className="text-center">
-          <div className="mx-auto w-16 h-16 bg-indigo-500/20 rounded-2xl flex items-center justify-center mb-4 border border-indigo-500/30 shadow-2xl">
-            <Wallet className="w-8 h-8 text-indigo-400" />
+          <div className="mx-auto w-16 h-16 bg-indigo-500/20 rounded-2xl flex items-center justify-center mb-4 border border-indigo-500/30 shadow-2xl text-3xl">
+            🥤
           </div>
-          <h1 className="text-3xl font-black tracking-tight">Okoa Comrade</h1>
+          <h1 className="text-3xl font-black tracking-tight">Buy Me Soda 🥤</h1>
           <p className="text-sm text-slate-400 mt-2 font-medium">
             Turn your audience into your income.
           </p>

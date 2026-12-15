@@ -17,11 +17,11 @@ export async function generateMetadata({ params }: { params: { username: string 
   const firstName = creator?.full_name ? creator.full_name.split(' ')[0] : 'a Creator';
 
   return {
-    title: `Tip ${firstName} on Okoa Comrade`,
-    description: `Drop a tip via M-Pesa to keep ${firstName} creating. 100% goes directly to them.`,
+    title: `Buy ${firstName} a Soda 🥤`,
+    description: `Buy ${firstName} a soda via M-Pesa. 100% goes directly to them.`,
     openGraph: {
-      title: `Tip ${firstName} on Okoa Comrade`,
-      description: `Drop a tip via M-Pesa to keep ${firstName} creating. 100% goes directly to them.`,
+      title: `Buy ${firstName} a Soda 🥤`,
+      description: `Buy ${firstName} a soda via M-Pesa. 100% goes directly to them.`,
       images: [
         {
           url: 'https://growpesa.co.ke/og-image.png', // Using the single image you uploaded
@@ -33,8 +33,8 @@ export async function generateMetadata({ params }: { params: { username: string 
     },
     twitter: {
       card: 'summary_large_image',
-      title: `Tip ${firstName} on Okoa Comrade`,
-      description: `Drop a tip via M-Pesa to keep ${firstName} creating. 100% goes directly to them.`,
+      title: `Buy ${firstName} a Soda 🥤`,
+      description: `Buy ${firstName} a soda via M-Pesa. 100% goes directly to them.`,
       images: ['https://growpesa.co.ke/og-image.png'],
     }
   };

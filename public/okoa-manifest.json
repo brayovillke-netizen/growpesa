@@ -1,7 +1,7 @@
 {
-  "name": "Okoa Comrade",
-  "short_name": "Okoa",
-  "description": "Turn your audience into your income.",
+  "name": "Buy Me Soda 🥤",
+  "short_name": "Soda",
+  "description": "Buy me a soda via M-Pesa.",
   "start_url": "/okoa",
   "display": "standalone",
   "background_color": "#020617",

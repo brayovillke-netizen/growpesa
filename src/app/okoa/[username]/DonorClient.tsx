@@ -140,7 +140,7 @@ export default function DonorClient({ username }: { username: string }) {
           </div>
           <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">Ready to get paid for your vibe?</p>
           <p className="text-sm text-slate-300 mb-5 font-medium leading-tight">
-            Turn your audience into income. Create your free Okoa Comrade link in seconds and start receiving tips instantly.
+            Turn your audience into income. Create your free Buy Me Soda 🥤 link in seconds and start receiving tips instantly.
           </p>
           <a href="/okoa" className="block w-full py-3.5 bg-indigo-500 text-white font-black rounded-xl text-sm hover:bg-indigo-400 transition shadow-lg shadow-indigo-500/30 active:scale-95">
             Start Earning Now
@@ -182,7 +182,7 @@ export default function DonorClient({ username }: { username: string }) {
             creator.full_name.charAt(0)
           )}
         </div>
-        <h1 className="text-3xl font-black text-white">Tip {firstName}</h1>
+        <h1 className="text-3xl font-black text-white">Buy {firstName} a Soda 🥤</h1>
         <p className="text-sm text-slate-400 mt-2">Drop a tip to keep {firstName} creating. Instant M-Pesa transfer.</p>
       </div>
 
