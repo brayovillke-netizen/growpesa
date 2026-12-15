@@ -37,7 +37,6 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { action } = body;
 
-    // ===== LEDGER ITEM APPROVE =====
     if (action === 'approve_ledger') {
       const item = body.item;
       if (!item?.id) return NextResponse.json({ error: 'Missing item' }, { status: 400 });
@@ -129,7 +128,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: `Approved ${item.code}` });
     }
 
-    // ===== LEDGER ITEM REJECT =====
     if (action === 'reject_ledger') {
       const item = body.item;
       if (!item?.id) return NextResponse.json({ error: 'Missing item' }, { status: 400 });
@@ -156,7 +154,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: `Rejected ${item.code}` });
     }
 
-    // ===== OKOA WITHDRAWAL APPROVE =====
     if (action === 'approve_okoa_withdrawal') {
       const w = body.withdrawal;
       if (!w?.id) return NextResponse.json({ error: 'Missing withdrawal' }, { status: 400 });
@@ -183,7 +180,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: 'Okoa payout marked as paid' });
     }
 
-    // ===== OKOA WITHDRAWAL REJECT =====
     if (action === 'reject_okoa_withdrawal') {
       const w = body.withdrawal;
       if (!w?.id) return NextResponse.json({ error: 'Missing withdrawal' }, { status: 400 });

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
 import {
   Download, Eye, EyeOff, LogOut, Wallet, Users, Activity,
-  Search, RefreshCw, Clock, CheckCircle2, X, Copy,
+  Search, RefreshCw, Clock, CheckCircle2, Copy,
 } from 'lucide-react';
 
 interface LedgerItem {
@@ -63,10 +63,10 @@ function plainTypeLabel(type: string): string {
 }
 
 function approveButtonLabel(type: string): string {
-  if (type.includes('Deposit')) return 'Approve Deposit';
-  if (type.includes('Withdrawal')) return 'Send Payout';
-  if (type.includes('Loan Request')) return 'Disburse Loan';
-  if (type.includes('Loan Repayment')) return 'Confirm Repayment';
+  if (type.includes('Deposit')) return 'Approve';
+  if (type.includes('Withdrawal')) return 'Payout';
+  if (type.includes('Loan Request')) return 'Disburse';
+  if (type.includes('Loan Repayment')) return 'Confirm';
   return 'Approve';
 }
 
@@ -84,6 +84,7 @@ export default function AdminPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [payoutItem, setPayoutItem] = useState<LedgerItem | null>(null);
+  const [confirmApproveId, setConfirmApproveId] = useState<string | null>(null);
 
   const [okoaTab, setOkoaTab] = useState<OkoaTab>('payouts');
   const [okoaWithdrawals, setOkoaWithdrawals] = useState<any[]>([]);
@@ -91,6 +92,7 @@ export default function AdminPage() {
   const [okoaTips, setOkoaTips] = useState<any[]>([]);
 
   const [message, setMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [hideBalances, setHideBalances] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
 
@@ -114,9 +116,23 @@ export default function AdminPage() {
         cache: 'no-store',
         headers: { Authorization: `Bearer ${adminJwt}` },
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) return;
 
+      if (res.status === 401 || res.status === 403) {
+        setLoadError('Admin session expired. Redirecting to login…');
+        setTimeout(() => {
+          localStorage.removeItem('growpesa_jwt');
+          window.location.replace('/dashboard');
+        }, 1500);
+        return;
+      }
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setLoadError(data?.error || 'Could not load admin data. Check /api/admin/overview deployment.');
+        return;
+      }
+
+      setLoadError(null);
       setMainPool(Number(data.poolBalance) || 0);
 
       const mappedQueue: LedgerItem[] = (data.queue || []).map((row: any) => ({
@@ -137,6 +153,7 @@ export default function AdminPage() {
       setOkoaTips(data.okoaTips || []);
     } catch (e) {
       console.error('overview fetch error', e);
+      setLoadError('Network error loading admin data.');
     }
   }, [adminJwt]);
 
@@ -445,31 +462,37 @@ export default function AdminPage() {
         </div>
       )}
 
+      {loadError && (
+        <div className="p-3 bg-rose-500/20 border border-rose-500/30 rounded-xl text-rose-300 text-xs font-semibold text-center">
+          {loadError}
+        </div>
+      )}
+
       {/* ================= GROWPESA MODE ================= */}
       {adminMode === 'growpesa' && (
         <>
           {/* 3 KPI CARDS */}
           <div className="grid grid-cols-1 gap-2">
             <div className="grid grid-cols-2 gap-2">
-              <div className="bg-violet-600 p-3.5 rounded-2xl text-white shadow-md">
+              <div className="bg-violet-600 p-3 rounded-2xl text-white shadow-md">
                 <p className="text-[10px] font-bold uppercase opacity-80">Members' Savings</p>
-                <p className="text-lg font-black mt-1">{formatMoney(totalMemberSavings)}</p>
-                <p className="text-[10px] opacity-80 font-bold mt-0.5">
+                <p className="text-base font-black mt-1">{formatMoney(totalMemberSavings)}</p>
+                <p className="text-[9px] opacity-80 font-bold mt-0.5">
                   👥 {members.length} members · held for customers
                 </p>
               </div>
 
-              <div className="bg-amber-600 p-3.5 rounded-2xl text-slate-950 shadow-md">
+              <div className="bg-amber-600 p-3 rounded-2xl text-slate-950 shadow-md">
                 <p className="text-[10px] font-bold uppercase opacity-80">Treasury Pool</p>
-                <p className="text-lg font-black mt-1">{formatMoney(mainPool)}</p>
-                <p className="text-[10px] opacity-80 font-bold mt-0.5">
+                <p className="text-base font-black mt-1">{formatMoney(mainPool)}</p>
+                <p className="text-[9px] opacity-80 font-bold mt-0.5">
                   💰 Cash available in the pool
                 </p>
               </div>
             </div>
 
             <div
-              className={`p-3.5 rounded-2xl shadow-md ${
+              className={`p-3 rounded-2xl shadow-md ${
                 pendingOnly.length === 0
                   ? 'bg-emerald-600 text-slate-950'
                   : 'bg-blue-600 text-white'
@@ -478,14 +501,14 @@ export default function AdminPage() {
               <div className="flex justify-between items-center">
                 <div>
                   <p className="text-[10px] font-bold uppercase opacity-80">Pending Approvals</p>
-                  <p className="text-lg font-black mt-1">
+                  <p className="text-base font-black mt-1">
                     {pendingOnly.length} {pendingOnly.length === 1 ? 'request' : 'requests'}
                   </p>
-                  <p className="text-[10px] opacity-80 font-bold mt-0.5">
+                  <p className="text-[9px] opacity-80 font-bold mt-0.5">
                     {pendingOnly.length === 0 ? '✅ All caught up!' : 'Needs your review'}
                   </p>
                 </div>
-                <Clock className="w-7 h-7 opacity-70" />
+                <Clock className="w-6 h-6 opacity-70" />
               </div>
             </div>
           </div>
@@ -520,7 +543,7 @@ export default function AdminPage() {
                 <div>
                   <h3 className="font-bold text-sm text-white">Pending Requests</h3>
                   <p className="text-[10px] text-slate-400">
-                    Approve or reject customer requests below
+                    Tap Approve twice to confirm — prevents mistakes
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -567,59 +590,85 @@ export default function AdminPage() {
 
               {filteredQueue.length === 0 ? (
                 <div className="text-center py-8 space-y-2">
-                  <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+                  <CheckCircle2 className="w-9 h-9 text-emerald-500 mx-auto" />
                   <p className="text-xs font-bold text-slate-300">
                     All caught up — no pending requests to review.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {filteredQueue.map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-2xl bg-slate-950 border border-slate-800 p-4 space-y-3"
-                    >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className="text-xs font-black text-white">
-                            {plainTypeLabel(item.type)}
-                          </p>
-                          <p className="text-[10px] font-mono text-amber-400 mt-0.5">
-                            {item.phone}
-                          </p>
-                          <p className="text-[9px] text-slate-500 mt-0.5">
-                            {item.date} · {item.code}
+                <div className="space-y-2.5">
+                  {filteredQueue.map((item) => {
+                    const armed = confirmApproveId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-2xl bg-slate-950 border border-slate-800 p-3 space-y-2"
+                      >
+                        <div className="flex justify-between items-start gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-white truncate">
+                              {plainTypeLabel(item.type)}
+                            </p>
+                            <p className="text-[10px] font-mono text-amber-400 mt-0.5">
+                              {item.phone}
+                            </p>
+                            <p className="text-[9px] text-slate-500 mt-0.5 truncate">
+                              {item.date} · {item.code}
+                            </p>
+                          </div>
+                          <p className="text-base font-black text-emerald-400 shrink-0">
+                            {formatMoney(item.amount)}
                           </p>
                         </div>
-                        <p className="text-lg font-black text-emerald-400">
-                          {formatMoney(item.amount)}
-                        </p>
-                      </div>
 
-                      {item.smsMessage && (
-                        <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] text-slate-300 font-mono break-words">
-                          {item.smsMessage}
+                        {item.smsMessage && (
+                          <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] text-slate-300 font-mono break-words">
+                            {item.smsMessage}
+                          </div>
+                        )}
+
+                        {/* Compact action row — shrunk + double-confirm */}
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            onClick={() => {
+                              setConfirmApproveId(null);
+                              handleReject(item);
+                            }}
+                            disabled={loading}
+                            className="px-3 py-1.5 bg-rose-500/15 text-rose-400 font-bold rounded-lg text-[10px] disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+
+                          {armed ? (
+                            <button
+                              onClick={() => {
+                                setConfirmApproveId(null);
+                                handleApproveClick(item);
+                              }}
+                              disabled={loading}
+                              className="px-3.5 py-1.5 bg-amber-400 text-slate-950 font-black rounded-lg text-[10px] animate-pulse disabled:opacity-50"
+                            >
+                              Confirm ✓
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                setConfirmApproveId(item.id);
+                                setTimeout(() => {
+                                  setConfirmApproveId((cur) => (cur === item.id ? null : cur));
+                                }, 3500);
+                              }}
+                              disabled={loading}
+                              className="px-3.5 py-1.5 bg-emerald-500/90 text-slate-950 font-black rounded-lg text-[10px] disabled:opacity-50"
+                            >
+                              {approveButtonLabel(item.type)}
+                            </button>
+                          )}
                         </div>
-                      )}
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          onClick={() => handleApproveClick(item)}
-                          disabled={loading}
-                          className="py-2.5 bg-emerald-500 text-slate-950 font-black rounded-lg text-xs disabled:opacity-50"
-                        >
-                          {approveButtonLabel(item.type)}
-                        </button>
-                        <button
-                          onClick={() => handleReject(item)}
-                          disabled={loading}
-                          className="py-2.5 bg-rose-500/20 text-rose-400 font-bold rounded-lg text-xs disabled:opacity-50"
-                        >
-                          Reject
-                        </button>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -663,11 +712,6 @@ export default function AdminPage() {
                     <div className="min-w-0">
                       <p className="font-bold text-white truncate">{m.full_name}</p>
                       <p className="text-[10px] text-slate-400 font-mono">{m.phone}</p>
-                      {m.account_status && m.account_status !== 'active' && (
-                        <span className="text-[9px] font-bold text-rose-400">
-                          Status: {m.account_status}
-                        </span>
-                      )}
                     </div>
                     <div className="text-right flex items-center gap-2 shrink-0">
                       <div>
@@ -688,7 +732,7 @@ export default function AdminPage() {
                 ))}
                 {filteredMembers.length === 0 && (
                   <p className="text-xs text-slate-500 text-center py-6">
-                    No members match "{searchQuery}".
+                    No members match “{searchQuery}”.
                   </p>
                 )}
               </div>
@@ -754,9 +798,7 @@ export default function AdminPage() {
                           </p>
                           <p
                             className={`text-[9px] font-bold ${
-                              isRejected
-                                ? 'text-rose-400'
-                                : 'text-emerald-500'
+                              isRejected ? 'text-rose-400' : 'text-emerald-500'
                             }`}
                           >
                             {item.status}
@@ -778,13 +820,13 @@ export default function AdminPage() {
           <div className="grid grid-cols-2 gap-2">
             <div className="bg-indigo-600 p-3 rounded-2xl text-white shadow-md">
               <p className="text-[10px] font-bold uppercase opacity-80">Pending Payouts</p>
-              <p className="text-lg font-black mt-1">{okoaWithdrawals.length}</p>
-              <p className="text-[10px] opacity-80">Waiting for approval</p>
+              <p className="text-base font-black mt-1">{okoaWithdrawals.length}</p>
+              <p className="text-[9px] opacity-80">Waiting for approval</p>
             </div>
             <div className="bg-slate-800 p-3 rounded-2xl text-white shadow-md">
               <p className="text-[10px] font-bold uppercase opacity-80">Creators</p>
-              <p className="text-lg font-black mt-1">{okoaCreators.length}</p>
-              <p className="text-[10px] opacity-80">Active Okoa links</p>
+              <p className="text-base font-black mt-1">{okoaCreators.length}</p>
+              <p className="text-[9px] opacity-80">Active Okoa links</p>
             </div>
           </div>
 
@@ -828,11 +870,11 @@ export default function AdminPage() {
                 okoaWithdrawals.map((w) => (
                   <div
                     key={w.id}
-                    className="rounded-2xl bg-slate-900 border border-indigo-500/30 p-4 space-y-3"
+                    className="rounded-2xl bg-slate-900 border border-indigo-500/30 p-3 space-y-2"
                   >
                     <div className="flex justify-between items-start">
-                      <div>
-                        <p className="font-bold text-white text-sm">
+                      <div className="min-w-0">
+                        <p className="font-bold text-white text-xs truncate">
                           {w.okoa_creators?.full_name || 'Creator'}
                         </p>
                         <p className="text-[10px] text-slate-400 font-mono">
@@ -842,24 +884,24 @@ export default function AdminPage() {
                           Ref: {w.reference}
                         </p>
                       </div>
-                      <span className="text-xl font-black text-indigo-400">
+                      <span className="text-base font-black text-indigo-400 shrink-0">
                         {formatMoney(w.amount)}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        onClick={() => handleApproveOkoaWithdrawal(w)}
-                        disabled={loading}
-                        className="py-2.5 bg-indigo-500 text-white font-black rounded-lg text-xs disabled:opacity-50"
-                      >
-                        Mark Paid Out
-                      </button>
+                    <div className="flex items-center justify-end gap-2 pt-1">
                       <button
                         onClick={() => handleRejectOkoaWithdrawal(w)}
                         disabled={loading}
-                        className="py-2.5 bg-rose-500/20 text-rose-400 font-bold rounded-lg text-xs disabled:opacity-50"
+                        className="px-3 py-1.5 bg-rose-500/15 text-rose-400 font-bold rounded-lg text-[10px] disabled:opacity-50"
                       >
                         Reject
+                      </button>
+                      <button
+                        onClick={() => handleApproveOkoaWithdrawal(w)}
+                        disabled={loading}
+                        className="px-3.5 py-1.5 bg-indigo-500 text-white font-black rounded-lg text-[10px] disabled:opacity-50"
+                      >
+                        Mark Paid
                       </button>
                     </div>
                   </div>
