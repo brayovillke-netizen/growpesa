@@ -501,28 +501,46 @@ export default function DashboardPage() {
       const rebuiltSubs: ActiveSubscription[] = [];
       const today = new Date().toISOString().split('T')[0];
       PACKAGE_TIERS.forEach((tier) => {
-        const latestEntry = mappedQueue.find((i) => i.type.includes(`Package Entry (${tier.name})`) && i.status === 'COMPLETED');
-        if (latestEntry) {
-          const entryDate = latestEntry.date;
-          const latestSweep = mappedQueue.find((i) => i.type.includes(`Tier Sweep (${tier.name})`) && i.status === 'COMPLETED' && i.date >= entryDate);
-          const end = new Date(entryDate);
-          end.setDate(end.getDate() + tier.lockDays + 3);
-          const endDate = end.toISOString().split('T')[0];
-          if (!latestSweep) {
-            const startMs = new Date(entryDate).getTime();
-            const effectiveEndMs = Math.min(new Date(today).getTime(), end.getTime());
-            const daysElapsed = Math.max(0, Math.floor((effectiveEndMs - startMs) / 86400000));
-            const balance = Math.min(daysElapsed * tier.dailyLimit, tier.totalPayout);
-            rebuiltSubs.push({
-              tierId: tier.id,
-              accumulatedBalance: balance,
-              startDate: entryDate,
-              endDate,
-              isLocked: true,
-              lastAccrualDate: today,
-            });
-          }
-        }
+        const entryIdx = mappedQueue.findIndex(
+          (i) => i.type.includes(`Package Entry (${tier.name})`) && i.status === 'COMPLETED'
+        );
+        if (entryIdx === -1) return;
+
+        const latestEntry = mappedQueue[entryIdx];
+        const entryDate = latestEntry.date;
+
+        // Items newer than this entry (mappedQueue is sorted newest-first by created_at)
+        const newerItems = mappedQueue.slice(0, entryIdx);
+
+        // If a final Package Claim exists after this entry → package is closed
+        const hasClaim = newerItems.some(
+          (i) => i.type.includes(`Package Claim (${tier.name})`) && i.status === 'COMPLETED'
+        );
+        if (hasClaim) return;
+
+        // Latest partial Tier Sweep after this entry → fresh accrual restarts from sweep date
+        const latestSweep = newerItems.find(
+          (i) => i.type.includes(`Tier Sweep (${tier.name})`) && i.status === 'COMPLETED'
+        );
+        const baseDate = latestSweep ? latestSweep.date : entryDate;
+
+        const end = new Date(entryDate);
+        end.setDate(end.getDate() + tier.lockDays + 3);
+        const endDate = end.toISOString().split('T')[0];
+
+        const startMs = new Date(baseDate).getTime();
+        const effectiveEndMs = Math.min(new Date(today).getTime(), end.getTime());
+        const daysElapsed = Math.max(0, Math.floor((effectiveEndMs - startMs) / 86400000));
+        const balance = Math.min(daysElapsed * tier.dailyLimit, tier.totalPayout);
+
+        rebuiltSubs.push({
+          tierId: tier.id,
+          accumulatedBalance: balance,
+          startDate: entryDate,
+          endDate,
+          isLocked: true,
+          lastAccrualDate: baseDate,
+        });
       });
       setActiveSubscriptions(rebuiltSubs);
 
@@ -877,18 +895,39 @@ export default function DashboardPage() {
     const totalNetSweep = Number(sub.accumulatedBalance * 0.9);
     const saved = await updateMainPool(mainPool + totalNetSweep);
     if (!saved) return;
+
     const todayStrLocal = new Date().toISOString().split('T')[0];
     const isExpired = todayStrLocal >= sub.endDate;
+
     const nextSubs = isExpired
       ? activeSubscriptions.filter((s) => s.tierId !== tierId)
-      : activeSubscriptions.map((s) => (s.tierId === tierId ? { ...s, accumulatedBalance: 0 } : s));
+      : activeSubscriptions.map((s) =>
+          s.tierId === tierId
+            ? { ...s, accumulatedBalance: 0, lastAccrualDate: todayStrLocal }
+            : s
+        );
     setActiveSubscriptions(nextSubs);
+
+    const sweepType = isExpired
+      ? `Package Claim (${tier.name})`
+      : `Tier Sweep (${tier.name})`;
+
     const item: LedgerItem = {
-      id: Date.now().toString(), type: `Tier Sweep (${tier.name})`, amount: totalNetSweep,
-      date: todayStrLocal, status: 'COMPLETED', code: 'SWP-' + Math.floor(10000 + Math.random() * 90000), phone: user?.phone,
+      id: Date.now().toString(),
+      type: sweepType,
+      amount: totalNetSweep,
+      date: todayStrLocal,
+      status: 'COMPLETED',
+      code: (isExpired ? 'CLM-' : 'SWP-') + Math.floor(10000 + Math.random() * 90000),
+      phone: user?.phone,
     };
     await saveLedger([item, ...ledger], item);
-    setMessage(`Swept KES ${totalNetSweep} to Main Savings!`);
+
+    setMessage(
+      isExpired
+        ? `Claimed KES ${totalNetSweep} — package closed 🎉`
+        : `Swept KES ${totalNetSweep}. Accrual restarted from today 🚀`
+    );
   };
 
   const handleSubscribeTier = async (tierId: number) => {
@@ -898,12 +937,28 @@ export default function DashboardPage() {
     const deducted = await updateMainPool(mainPool - tier.entry);
     if (!deducted) return;
     const startDate = new Date().toISOString().split('T')[0];
-    const end = new Date(); end.setDate(end.getDate() + tier.lockDays);
+    const end = new Date();
+    end.setDate(end.getDate() + tier.lockDays + 3);
     const endDate = end.toISOString().split('T')[0];
-    setActiveSubscriptions([...activeSubscriptions, { tierId: tier.id, accumulatedBalance: 0, startDate, endDate, isLocked: true, lastAccrualDate: startDate }]);
+    setActiveSubscriptions([
+      ...activeSubscriptions,
+      {
+        tierId: tier.id,
+        accumulatedBalance: 0,
+        startDate,
+        endDate,
+        isLocked: true,
+        lastAccrualDate: startDate,
+      },
+    ]);
     const item: LedgerItem = {
-      id: Date.now().toString(), type: `Package Entry (${tier.name})`, amount: tier.entry,
-      date: startDate, status: 'COMPLETED', code: 'ENT-' + Math.floor(10000 + Math.random() * 90000), phone: user?.phone,
+      id: Date.now().toString(),
+      type: `Package Entry (${tier.name})`,
+      amount: tier.entry,
+      date: startDate,
+      status: 'COMPLETED',
+      code: 'ENT-' + Math.floor(10000 + Math.random() * 90000),
+      phone: user?.phone,
     };
     await saveLedger([item, ...ledger], item);
     setMessage(`Subscribed to ${tier.name} for ${tier.lockDays + 3} days.`);
