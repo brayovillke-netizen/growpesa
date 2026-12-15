@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase/client';
 import {
   Settings, X, Bell, Shield, LogOut, Fingerprint, PlusCircle, Copy,
   Camera, Trash2, CheckCircle2, Eye, EyeOff, ArrowLeft, Lock, Landmark,
-  TrendingUp, Gamepad2, Heart, Wallet, Sparkles
+  TrendingUp, Gamepad2, Heart, Wallet, Sparkles, Rocket, Bomb, Receipt
 } from 'lucide-react';
 
 interface LedgerItem {
@@ -209,6 +209,7 @@ export default function DashboardPage() {
   const [isTopuping, setIsTopuping] = useState(false);
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [moveAmount, setMoveAmount] = useState('');
+  const [casinoTab, setCasinoTab] = useState<'crash' | 'mines' | 'history'>('crash');
 
   const { isEnabled: bioEnabled, isSupported: bioSupported, enableBiometrics, disableBiometrics, loginWithBiometrics } = useBiometrics();
   const [hasSavedBio, setHasSavedBio] = useState(false);
@@ -498,6 +499,7 @@ export default function DashboardPage() {
 
       setLedger(mappedQueue);
 
+      // ===== PACKAGES: fresh accrual after sweep, claim only on expiry =====
       const rebuiltSubs: ActiveSubscription[] = [];
       const today = new Date().toISOString().split('T')[0];
       PACKAGE_TIERS.forEach((tier) => {
@@ -613,6 +615,7 @@ export default function DashboardPage() {
     return () => clearInterval(interval);
   }, [user?.phone, syncFromServer]);
 
+  // ===== LOGIN (via /api/auth/login → returns JWT) =====
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -671,7 +674,6 @@ export default function DashboardPage() {
     const savedPhone = await loginWithBiometrics();
     if (!savedPhone) { setLoading(false); return setAuthError('Biometric login failed.'); }
 
-    // Biometric unlock → restore the JWT + user that were stored at PIN login
     const storedJwt = localStorage.getItem('growpesa_jwt');
     const storedUser = localStorage.getItem('growpesa_auth_user');
 
@@ -696,6 +698,7 @@ export default function DashboardPage() {
     }
   };
 
+  // ===== SIGNUP (via /api/auth/signup) =====
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -888,6 +891,7 @@ export default function DashboardPage() {
     await notifyAdmin('New Withdrawal 💸', `Withdrawal request from ${user?.phone} for KES ${grossAmt}`);
   };
 
+  // ===== PACKAGES: fresh accrual after sweep; claim only on expiry =====
   const handleSweepSub = async (tierId: number) => {
     const sub = activeSubscriptions.find((s) => s.tierId === tierId);
     const tier = PACKAGE_TIERS.find((t) => t.id === tierId);
@@ -1718,7 +1722,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ===== OKOA ===== */}
+      {/* ===== OKOA (embedded) ===== */}
       {activeView === 'okoa' && (
         <OkoaModule
           memberPhone={user.phone}
@@ -1726,9 +1730,10 @@ export default function DashboardPage() {
         />
       )}
 
-      {/* ===== CASINO ===== */}
+      {/* ===== CASINO (tabbed: Crash / Mines / History) ===== */}
       {activeView === 'casino' && (
         <div className="space-y-4">
+          {/* Casino Balance Card */}
           <div className="rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 p-6 text-white space-y-4 shadow-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -1761,56 +1766,129 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <CrashGame
-            userPhone={user.phone}
-            gamblingBalance={Number(user.gambling_balance) || 0}
-            formatMoney={formatMoney}
-            onBalanceChange={() => syncFromServer(user)}
-            onOpenTopup={() => setShowTopupModal(true)}
-          />
-
-          <MinesGame
-            userPhone={user.phone}
-            gamblingBalance={Number(user.gambling_balance) || 0}
-            formatMoney={formatMoney}
-            onBalanceChange={() => syncFromServer(user)}
-          />
-
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
-            <p className="text-xs font-black uppercase text-slate-500">Game Transactions</p>
-            {gameTransactions.filter((tx) => tx.status !== 'FAILED' && tx.status !== 'REJECTED').length === 0 ? (
-              <p className="text-xs text-slate-400 py-3 text-center">No game transactions yet.</p>
-            ) : gameTransactions.filter((tx) => tx.status !== 'FAILED' && tx.status !== 'REJECTED').map((tx) => {
-              const successTopup = tx.status === 'COMPLETED' && (tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' || tx.type === 'CRASH_CASHOUT');
-              const amtColor = tx.status === 'COMPLETED'
-                ? successTopup ? 'text-emerald-500' : 'text-slate-500'
-                : 'text-rose-500';
-              const label =
-                tx.type === 'TOPUP' ? 'Top Up' :
-                tx.type === 'MOVE_TO_SAVINGS' ? 'Move to Savings' :
-                tx.type === 'MINES_BET' ? 'Mines Bet' :
-                tx.type === 'MINES_CASHOUT' ? 'Mines Cashout' :
-                tx.type === 'MINES_BUST' ? 'Mines Bust' :
-                tx.type === 'CRASH_BET' ? 'Crash Bet' :
-                tx.type === 'CRASH_CASHOUT' ? 'Crash Cashout' :
-                tx.type === 'MATCHLAB_SUB' ? 'MatchLab Premium' :
-                tx.type;
-              return (
-                <div key={tx.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
-                  <div>
-                    <p className="font-bold">{label}</p>
-                    <p className="text-[9px] text-slate-400">{new Date(tx.created_at).toLocaleString()}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className={`font-black ${amtColor}`}>
-                      {tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' || tx.type === 'CRASH_CASHOUT' ? '+' : ''}{formatMoney(tx.amount)}
-                    </p>
-                    <p className={`text-[9px] font-bold ${tx.status === 'COMPLETED' ? 'text-emerald-500' : tx.status === 'PENDING' ? 'text-amber-500' : 'text-rose-500'}`}>{tx.status}</p>
-                  </div>
-                </div>
-              );
-            })}
+          {/* Game switcher tabs */}
+          <div className="grid grid-cols-3 gap-1 bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+            <button
+              onClick={() => setCasinoTab('crash')}
+              className={`py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition ${
+                casinoTab === 'crash'
+                  ? 'bg-gradient-to-r from-rose-600 to-orange-600 text-white shadow-md'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Rocket className="w-4 h-4" /> Crash
+            </button>
+            <button
+              onClick={() => setCasinoTab('mines')}
+              className={`py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition ${
+                casinoTab === 'mines'
+                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Bomb className="w-4 h-4" /> Mines
+            </button>
+            <button
+              onClick={() => setCasinoTab('history')}
+              className={`py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition ${
+                casinoTab === 'history'
+                  ? 'bg-gradient-to-r from-slate-700 to-slate-900 text-white shadow-md'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Receipt className="w-4 h-4" /> History
+            </button>
           </div>
+
+          {/* Active game / history */}
+          {casinoTab === 'crash' && (
+            <CrashGame
+              userPhone={user.phone}
+              gamblingBalance={Number(user.gambling_balance) || 0}
+              formatMoney={formatMoney}
+              onBalanceChange={() => syncFromServer(user)}
+              onOpenTopup={() => setShowTopupModal(true)}
+            />
+          )}
+
+          {casinoTab === 'mines' && (
+            <MinesGame
+              userPhone={user.phone}
+              gamblingBalance={Number(user.gambling_balance) || 0}
+              formatMoney={formatMoney}
+              onBalanceChange={() => syncFromServer(user)}
+            />
+          )}
+
+          {casinoTab === 'history' && (
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+              <div className="flex justify-between items-center mb-1">
+                <p className="text-xs font-black uppercase text-slate-500">Game Transactions</p>
+                <span className="text-[10px] font-bold text-slate-400">
+                  {gameTransactions.filter((tx) => tx.status !== 'FAILED' && tx.status !== 'REJECTED').length} records
+                </span>
+              </div>
+              {gameTransactions.filter((tx) => tx.status !== 'FAILED' && tx.status !== 'REJECTED').length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">No game transactions yet.</p>
+              ) : (
+                gameTransactions
+                  .filter((tx) => tx.status !== 'FAILED' && tx.status !== 'REJECTED')
+                  .map((tx) => {
+                    const successTopup =
+                      tx.status === 'COMPLETED' &&
+                      (tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' || tx.type === 'CRASH_CASHOUT');
+                    const amtColor =
+                      tx.status === 'COMPLETED'
+                        ? successTopup
+                          ? 'text-emerald-500'
+                          : 'text-slate-500'
+                        : 'text-amber-500';
+                    const label =
+                      tx.type === 'TOPUP' ? 'Top Up' :
+                      tx.type === 'MOVE_TO_SAVINGS' ? 'Move to Savings' :
+                      tx.type === 'MINES_BET' ? 'Mines Bet' :
+                      tx.type === 'MINES_CASHOUT' ? 'Mines Cashout' :
+                      tx.type === 'MINES_BUST' ? 'Mines Bust' :
+                      tx.type === 'CRASH_BET' ? 'Crash Bet' :
+                      tx.type === 'CRASH_CASHOUT' ? 'Crash Cashout' :
+                      tx.type === 'MATCHLAB_SUB' ? 'MatchLab Premium' :
+                      tx.type;
+                    return (
+                      <div
+                        key={tx.id}
+                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs"
+                      >
+                        <div>
+                          <p className="font-bold">{label}</p>
+                          <p className="text-[9px] text-slate-400">
+                            {new Date(tx.created_at).toLocaleString()}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className={`font-black ${amtColor}`}>
+                            {tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' || tx.type === 'CRASH_CASHOUT'
+                              ? '+'
+                              : ''}
+                            {formatMoney(tx.amount)}
+                          </p>
+                          <p
+                            className={`text-[9px] font-bold ${
+                              tx.status === 'COMPLETED'
+                                ? 'text-emerald-500'
+                                : tx.status === 'PENDING'
+                                ? 'text-amber-500'
+                                : 'text-rose-500'
+                            }`}
+                          >
+                            {tx.status}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
+            </div>
+          )}
 
           {/* TOP-UP MODAL */}
           {showTopupModal && (
