@@ -1778,9 +1778,9 @@ export default function DashboardPage() {
 
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
             <p className="text-xs font-black uppercase text-slate-500">Game Transactions</p>
-            {gameTransactions.length === 0 ? (
+            {gameTransactions.filter((tx) => tx.status !== 'FAILED' && tx.status !== 'REJECTED').length === 0 ? (
               <p className="text-xs text-slate-400 py-3 text-center">No game transactions yet.</p>
-            ) : gameTransactions.map((tx) => {
+            ) : gameTransactions.filter((tx) => tx.status !== 'FAILED' && tx.status !== 'REJECTED').map((tx) => {
               const successTopup = tx.status === 'COMPLETED' && (tx.type === 'TOPUP' || tx.type === 'MINES_CASHOUT' || tx.type === 'CRASH_CASHOUT');
               const amtColor = tx.status === 'COMPLETED'
                 ? successTopup ? 'text-emerald-500' : 'text-slate-500'

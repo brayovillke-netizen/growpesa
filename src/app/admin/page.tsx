@@ -332,7 +332,7 @@ export default function AdminPage() {
   });
 
   const recentCompleted = queue
-    .filter((q) => q.status === 'COMPLETED' || q.status === 'REJECTED')
+    .filter((q) => q.status === 'COMPLETED')
     .slice(0, 30);
 
   return (
@@ -746,7 +746,7 @@ export default function AdminPage() {
                 <div>
                   <h3 className="font-bold text-sm text-white">Recent Transactions</h3>
                   <p className="text-[10px] text-slate-400">
-                    Completed and rejected items
+                    Completed transactions only
                   </p>
                 </div>
                 <button

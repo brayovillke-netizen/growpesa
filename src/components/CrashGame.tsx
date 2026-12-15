@@ -1,7 +1,14 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Rocket, PlusCircle, TrendingUp, AlertTriangle, Clock, Wallet } from 'lucide-react';
+import {
+  Rocket, PlusCircle, TrendingUp, AlertTriangle, Clock, Wallet, Volume2, VolumeX,
+} from 'lucide-react';
+import {
+  isSoundMuted, setSoundMuted, unlockAudio,
+  startCrashEngine, updateCrashEngine, stopCrashEngine,
+  playCrashBoom, playCashout, playBetPlaced,
+} from '@/lib/sound';
 
 interface CrashRound {
   id: string;
@@ -65,13 +72,25 @@ export function CrashGame({
 
   const [liveMult, setLiveMult] = useState(1.0);
   const [justCrashed, setJustCrashed] = useState(false);
+  const [muted, setMutedState] = useState(false);
 
   const tickRef = useRef<number | null>(null);
   const pollRef = useRef<number | null>(null);
   const lastRoundRef = useRef<string | null>(null);
   const lastStatusRef = useRef<string | null>(null);
+  const prevRoundStatusRef = useRef<string | null>(null);
 
-  // Friendly error translator (never shows raw "Server..." strings)
+  useEffect(() => {
+    setMutedState(isSoundMuted());
+  }, []);
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMutedState(next);
+    setSoundMuted(next);
+    if (!next) unlockAudio();
+  };
+
   const friendlyError = (raw: string): string => {
     const msg = String(raw || '').toLowerCase();
     if (msg.includes('insufficient')) return 'Insufficient Game Wallet balance. Top up to play.';
@@ -101,7 +120,6 @@ export function CrashGame({
       setMyBet(data.myBet);
       setHistory(data.history || []);
 
-      // New round transition
       if (data.round && data.round.id !== lastRoundRef.current) {
         lastRoundRef.current = data.round.id;
         setLiveMult(data.round.status === 'CRASHED' ? Number(data.round.crashPoint || 1) : 1.0);
@@ -109,15 +127,12 @@ export function CrashGame({
         setError(null);
       }
 
-      // Detect CRASHED transition → flag plane crash
       if (data.round && lastStatusRef.current === 'RUNNING' && data.round.status === 'CRASHED') {
         setJustCrashed(true);
         setLiveMult(Number(data.round.crashPoint || 1));
       }
       if (data.round) lastStatusRef.current = data.round.status;
-    } catch {
-      // Silent — don't spam toasts for background poll failures
-    }
+    } catch {}
   }, [userPhone]);
 
   useEffect(() => {
@@ -150,6 +165,36 @@ export function CrashGame({
     };
   }, [round?.id, round?.status, round?.startedAt, serverOffset]);
 
+  // ===== SOUND: engine start / stop / crash boom =====
+  useEffect(() => {
+    const prev = prevRoundStatusRef.current;
+    const cur = round?.status || null;
+
+    if (cur === 'RUNNING') {
+      startCrashEngine();
+    } else {
+      stopCrashEngine();
+    }
+
+    if (prev === 'RUNNING' && cur === 'CRASHED') {
+      playCrashBoom();
+    }
+
+    prevRoundStatusRef.current = cur;
+  }, [round?.status, round?.id]);
+
+  useEffect(() => {
+    if (round?.status === 'RUNNING') {
+      updateCrashEngine(liveMult);
+    }
+  }, [liveMult, round?.status]);
+
+  useEffect(() => {
+    return () => {
+      stopCrashEngine();
+    };
+  }, []);
+
   // Auto-cashout check
   useEffect(() => {
     if (!round || round.status !== 'RUNNING') return;
@@ -160,7 +205,6 @@ export function CrashGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveMult, myBet, round?.status]);
 
-  // Auto-dismiss notice after 3s
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 3500);
@@ -170,6 +214,7 @@ export function CrashGame({
   const placeBet = async () => {
     setError(null);
     setNotice(null);
+    unlockAudio();
 
     if (!round || round.status !== 'WAITING') {
       return setError('Betting window just closed — wait for the next round.');
@@ -198,6 +243,7 @@ export function CrashGame({
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Bet failed');
       }
+      playBetPlaced();
       setNotice(`Bet placed: ${formatMoney(amt)}${auto > 1 ? ` · Auto cashout at ${auto.toFixed(2)}x` : ''}`);
       onBalanceChange();
       fetchState();
@@ -222,6 +268,7 @@ export function CrashGame({
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Cashout failed');
       }
+      playCashout();
       setNotice(
         `${isAuto ? 'Auto ' : ''}Cashed out at ${Number(data.multiplier).toFixed(2)}x → +${formatMoney(data.payout)}`
       );
@@ -234,22 +281,19 @@ export function CrashGame({
     }
   };
 
-  // ===== Animation Geometry (Aviator plane flight) =====
-  // Plane climbs from bottom-left to top-right along a curved path.
-  // Progress p ∈ [0,1] mapped from log(multiplier).
+  // ===== Animation Geometry =====
   const flightProgress = (() => {
     if (!round) return 0;
     if (round.status === 'CRASHED') return 1;
     if (round.status !== 'RUNNING') return 0;
-    // Map multiplier [1..10] → [0..1] smoothly
     const m = Math.max(1, liveMult);
     const p = Math.log(m) / Math.log(10);
     return Math.min(1, Math.max(0, p));
   })();
 
-  const planeLeftPct = 10 + flightProgress * 70; // 10% → 80%
-  const planeBottomPct = 12 + flightProgress * 68; // 12% → 80%
-  const planeRotate = -flightProgress * 24; // slight nose-up tilt
+  const planeLeftPct = 10 + flightProgress * 70;
+  const planeBottomPct = 12 + flightProgress * 68;
+  const planeRotate = -flightProgress * 24;
 
   const statusColors = {
     WAITING: 'from-slate-900 via-indigo-950 to-slate-950 border-indigo-700/40',
@@ -317,11 +361,10 @@ export function CrashGame({
 
   return (
     <div className="space-y-3">
-      {/* ===== AVIATOR FLIGHT PANEL ===== */}
+      {/* AVIATOR FLIGHT PANEL */}
       <div
         className={`rounded-2xl bg-gradient-to-br ${statusColors[round?.status || 'WAITING']} border p-0 shadow-xl text-white overflow-hidden`}
       >
-        {/* Top bar */}
         <div className="flex items-center justify-between px-4 pt-3 pb-2 z-20 relative">
           <div className="flex items-center gap-2">
             <Rocket className="w-4 h-4 text-rose-300" />
@@ -329,16 +372,24 @@ export function CrashGame({
               Crash · Aviator
             </span>
           </div>
-          {round && (
-            <span className="text-[10px] font-bold text-white/60">
-              Round #{round.roundNumber}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {round && (
+              <span className="text-[10px] font-bold text-white/60">
+                Round #{round.roundNumber}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={toggleMute}
+              className="p-1.5 rounded-lg bg-black/30 border border-white/15 text-white/80 hover:text-white"
+              title={muted ? 'Unmute sounds' : 'Mute sounds'}
+            >
+              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
 
-        {/* The sky viewport */}
         <div className="relative h-56 w-full overflow-hidden">
-          {/* Starfield dots */}
           <div className="absolute inset-0 opacity-40 pointer-events-none">
             {Array.from({ length: 28 }).map((_, i) => (
               <span
@@ -355,7 +406,6 @@ export function CrashGame({
             ))}
           </div>
 
-          {/* Perspective ground grid (gives depth) */}
           <div
             className="absolute inset-0 pointer-events-none"
             style={{
@@ -369,7 +419,6 @@ export function CrashGame({
             }}
           />
 
-          {/* Flight trail — SVG path that grows with progress */}
           <svg
             className="absolute inset-0 w-full h-full pointer-events-none"
             viewBox="0 0 100 100"
@@ -383,7 +432,6 @@ export function CrashGame({
             </defs>
             {round && round.status !== 'WAITING' && (
               <>
-                {/* Shadow trail */}
                 <path
                   d={`M 5 88 Q ${5 + flightProgress * 40} ${88 - flightProgress * 25}, ${
                     planeLeftPct
@@ -395,7 +443,6 @@ export function CrashGame({
                   vectorEffect="non-scaling-stroke"
                   strokeLinecap="round"
                 />
-                {/* Red fill under curve */}
                 <path
                   d={`M 5 88 Q ${5 + flightProgress * 40} ${88 - flightProgress * 25}, ${
                     planeLeftPct
@@ -406,7 +453,6 @@ export function CrashGame({
             )}
           </svg>
 
-          {/* The plane ✈️ */}
           {round && round.status !== 'WAITING' && (
             <div
               className="absolute z-30 transition-all duration-150 ease-linear"
@@ -421,7 +467,6 @@ export function CrashGame({
                   round.status === 'CRASHED' && justCrashed ? 'animate-pulse' : ''
                 }`}
               >
-                {/* Glow behind plane */}
                 <div
                   className={`absolute inset-0 rounded-full blur-xl ${
                     round.status === 'CRASHED'
@@ -429,14 +474,12 @@ export function CrashGame({
                       : 'bg-orange-400/50'
                   }`}
                 />
-                {/* The plane graphic — SVG so it looks crisp */}
                 <svg
                   viewBox="0 0 64 48"
                   className={`w-14 h-11 drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)] ${
                     round.status === 'CRASHED' ? 'opacity-90' : ''
                   }`}
                 >
-                  {/* Fuselage */}
                   <path
                     d="M4 26 L44 14 L58 8 L52 18 L58 24 L44 24 L22 36 L16 34 L22 26 Z"
                     fill={round.status === 'CRASHED' ? '#fca5a5' : '#ffffff'}
@@ -444,48 +487,31 @@ export function CrashGame({
                     strokeWidth="1.5"
                     strokeLinejoin="round"
                   />
-                  {/* Red wing accent */}
                   <path
                     d="M20 26 L30 22 L28 30 L20 30 Z"
                     fill="#f43f5e"
                     opacity="0.9"
                   />
-                  {/* Cockpit glass */}
-                  <circle
-                    cx="46"
-                    cy="17"
-                    r="2"
-                    fill="#38bdf8"
-                    opacity="0.9"
-                  />
-                  {/* Tail fin */}
-                  <path
-                    d="M10 24 L6 16 L14 20 Z"
-                    fill="#f43f5e"
-                    opacity="0.85"
-                  />
+                  <circle cx="46" cy="17" r="2" fill="#38bdf8" opacity="0.9" />
+                  <path d="M10 24 L6 16 L14 20 Z" fill="#f43f5e" opacity="0.85" />
                 </svg>
               </div>
             </div>
           )}
 
-          {/* Center multiplier banner */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             {banner}
           </div>
 
-          {/* Crashed explosion ripple */}
           {round?.status === 'CRASHED' && justCrashed && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="w-24 h-24 rounded-full border-4 border-rose-500/50 animate-ping" />
             </div>
           )}
 
-          {/* Bottom dim gradient */}
           <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/70 to-transparent pointer-events-none" />
         </div>
 
-        {/* Under-sky status bar */}
         {round?.status === 'CRASHED' && round.serverSeed && (
           <div className="px-4 py-2 bg-black/50 border-t border-white/10 flex items-center justify-between text-[9px] text-white/50">
             <span className="font-mono truncate max-w-[65%]">
@@ -497,7 +523,6 @@ export function CrashGame({
           </div>
         )}
 
-        {/* My bet strip */}
         {myBet && (
           <div className="px-4 py-3 bg-black/45 border-t border-white/10 flex justify-between items-center">
             <div>
@@ -516,7 +541,6 @@ export function CrashGame({
         )}
       </div>
 
-      {/* Inline error (friendly) */}
       {error && (
         <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 text-xs font-bold flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -527,14 +551,12 @@ export function CrashGame({
         </div>
       )}
 
-      {/* Positive notice (auto-dismiss) */}
       {notice && (
         <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 text-xs font-bold flex items-start gap-2">
           <span className="flex-1">{notice}</span>
         </div>
       )}
 
-      {/* WAITING + no bet → place bet */}
       {round?.status === 'WAITING' && !myBet && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
           <div className="flex justify-between items-center">
@@ -575,7 +597,6 @@ export function CrashGame({
             </div>
           </div>
 
-          {/* Smart bet button */}
           {!canAffordBet ? (
             <button
               onClick={() => onOpenTopup?.()}
@@ -596,7 +617,6 @@ export function CrashGame({
         </div>
       )}
 
-      {/* RUNNING + placed bet → cashout */}
       {round?.status === 'RUNNING' && myBet?.status === 'PLACED' && (
         <button
           onClick={() => handleCashout(false)}
@@ -610,7 +630,6 @@ export function CrashGame({
         </button>
       )}
 
-      {/* WAITING + already placed */}
       {round?.status === 'WAITING' && myBet && (
         <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 text-xs font-bold text-center flex items-center justify-center gap-2">
           <Clock className="w-4 h-4" />
@@ -618,7 +637,6 @@ export function CrashGame({
         </div>
       )}
 
-      {/* Recent crash points */}
       {history.length > 0 && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
           <p className="text-xs font-black uppercase text-slate-500">Recent Crash Points</p>

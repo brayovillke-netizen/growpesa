@@ -8,6 +8,7 @@ import {
   calculateMinesMultiplier,
 } from '@/lib/game/minesMath';
 import { Bomb, Gem, RotateCcw, HandCoins, Trophy, AlertTriangle } from 'lucide-react';
+import { unlockAudio, playBetPlaced, playMinesGem, playMinesBomb, playCashout } from '@/lib/sound';
 
 interface ActiveMinesGame {
   id: string;
@@ -97,6 +98,8 @@ export function MinesGame({
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to start game');
       }
+      unlockAudio();
+      playBetPlaced();
       setGame(data.game);
       setMinePositions([]);
       setEndingResult(null);
@@ -130,6 +133,7 @@ export function MinesGame({
       }
 
       if (data.busted) {
+        playMinesBomb();
         setGame({
           ...game,
           revealedPositions: data.revealedPositions,
@@ -148,6 +152,7 @@ export function MinesGame({
       }
 
       if (data.autoCashedOut) {
+        playCashout();
         setGame({
           ...game,
           revealedPositions: data.revealedPositions,
@@ -164,6 +169,7 @@ export function MinesGame({
         return;
       }
 
+      playMinesGem();
       setGame({
         ...game,
         revealedPositions: data.revealedPositions,
@@ -198,6 +204,7 @@ export function MinesGame({
         throw new Error(data.error || 'Cashout failed');
       }
 
+      playCashout();
       setGame({
         ...game,
         revealedPositions: data.revealedPositions,
