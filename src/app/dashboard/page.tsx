@@ -302,7 +302,6 @@ export default function DashboardPage() {
     try {
       const parsed = JSON.parse(saved) as MemberUser;
       if (parsed.role === 'admin') { window.location.replace('/admin'); return; }
-      // Stage 2: require a valid JWT to load the dashboard
       const jwt = localStorage.getItem('growpesa_jwt');
       if (!jwt) {
         localStorage.removeItem('growpesa_auth_user');
@@ -335,6 +334,7 @@ export default function DashboardPage() {
         setUser(null); setLedger([]); setActiveSubscriptions([]); setActiveLoan(null); setMainPool(0);
         localStorage.removeItem('growpesa_auth_user');
         localStorage.removeItem('growpesa_jwt');
+        // Keep growpesa_bio_token / growpesa_bio_user so biometrics still works
         setMessage('Logged out due to 5 minutes inactivity.');
         setAuthMode('login');
       }
@@ -511,16 +511,13 @@ export default function DashboardPage() {
         const latestEntry = mappedQueue[entryIdx];
         const entryDate = latestEntry.date;
 
-        // Items newer than this entry (mappedQueue is sorted newest-first by created_at)
         const newerItems = mappedQueue.slice(0, entryIdx);
 
-        // If a final Package Claim exists after this entry → package is closed
         const hasClaim = newerItems.some(
           (i) => i.type.includes(`Package Claim (${tier.name})`) && i.status === 'COMPLETED'
         );
         if (hasClaim) return;
 
-        // Latest partial Tier Sweep after this entry → fresh accrual restarts from sweep date
         const latestSweep = newerItems.find(
           (i) => i.type.includes(`Tier Sweep (${tier.name})`) && i.status === 'COMPLETED'
         );
@@ -660,6 +657,15 @@ export default function DashboardPage() {
         gambling_balance: data.user.gambling_balance,
       };
       localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
+
+      // Save biometric backup token/user if biometrics are enabled or configured on this device
+      const bioPhone = localStorage.getItem('growpesa_bio_phone');
+      const bioId = localStorage.getItem('growpesa_biometric_id');
+      if (bioEnabled || bioPhone === loggedInUser.phone || bioId) {
+        if (data.token) localStorage.setItem('growpesa_bio_token', data.token);
+        localStorage.setItem('growpesa_bio_user', JSON.stringify(loggedInUser));
+      }
+
       setUser(loggedInUser);
       setPhoneInput(loggedInUser.phone);
       lastActivityRef.current = Date.now();
@@ -669,25 +675,37 @@ export default function DashboardPage() {
     }
   };
 
+  // ===== BIOMETRIC LOGIN (uses preserved growpesa_bio_token/growpesa_bio_user) =====
   const handleBiometricLogin = async () => {
+    setAuthError(null);
     setLoading(true);
     const savedPhone = await loginWithBiometrics();
-    if (!savedPhone) { setLoading(false); return setAuthError('Biometric login failed.'); }
+    if (!savedPhone) {
+      setLoading(false);
+      return setAuthError('Biometric login failed.');
+    }
 
+    const bioJwt = localStorage.getItem('growpesa_bio_token');
+    const bioUserRaw = localStorage.getItem('growpesa_bio_user');
     const storedJwt = localStorage.getItem('growpesa_jwt');
-    const storedUser = localStorage.getItem('growpesa_auth_user');
+    const storedUserRaw = localStorage.getItem('growpesa_auth_user');
 
-    if (!storedJwt || !storedUser) {
+    const jwtToUse = bioJwt || storedJwt;
+    const userToUseRaw = bioUserRaw || storedUserRaw;
+
+    if (!jwtToUse || !userToUseRaw) {
       setLoading(false);
       return setAuthError('Please log in with your PIN once to enable biometric login.');
     }
 
     try {
-      const parsed = JSON.parse(storedUser) as MemberUser;
+      const parsed = JSON.parse(userToUseRaw) as MemberUser;
       if (parsed.phone !== savedPhone) {
         setLoading(false);
         return setAuthError('Biometric mismatch. Please log in with PIN.');
       }
+      localStorage.setItem('growpesa_jwt', jwtToUse);
+      localStorage.setItem('growpesa_auth_user', JSON.stringify(parsed));
       setUser(parsed);
       setPhoneInput(parsed.phone);
       lastActivityRef.current = Date.now();
@@ -761,6 +779,9 @@ export default function DashboardPage() {
       const updated = { ...user, avatar_url: publicUrl };
       setUser(updated);
       localStorage.setItem('growpesa_auth_user', JSON.stringify(updated));
+      if (localStorage.getItem('growpesa_bio_user')) {
+        localStorage.setItem('growpesa_bio_user', JSON.stringify(updated));
+      }
       showToast('success', 'Profile picture updated!');
       setShowAvatarModal(false);
     } catch (err: any) {
@@ -776,6 +797,9 @@ export default function DashboardPage() {
     const updated = { ...user, avatar_url: null };
     setUser(updated);
     localStorage.setItem('growpesa_auth_user', JSON.stringify(updated));
+    if (localStorage.getItem('growpesa_bio_user')) {
+      localStorage.setItem('growpesa_bio_user', JSON.stringify(updated));
+    }
     showToast('success', 'Profile picture removed.');
     setShowAvatarModal(false);
   };
@@ -784,6 +808,7 @@ export default function DashboardPage() {
     setUser(null); setLedger([]); setActiveSubscriptions([]); setActiveLoan(null); setMainPool(0);
     localStorage.removeItem('growpesa_auth_user');
     localStorage.removeItem('growpesa_jwt');
+    // Keep growpesa_bio_token / growpesa_bio_user / biometric ID so fingerprint login still works
   };
 
   const handleDeposit = async () => {
@@ -1243,10 +1268,24 @@ export default function DashboardPage() {
                 <input type={showLoginPin ? 'text' : 'password'} maxLength={4} value={loginPin} onChange={(e) => setLoginPin(e.target.value)} placeholder="****" className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-center text-lg font-bold tracking-widest" required />
                 <button type="button" onClick={() => setShowLoginPin(!showLoginPin)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">{showLoginPin ? '👁️' : '🙈'}</button>
               </div>
-              <button type="submit" disabled={loading} className="w-full py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm">{loading ? 'Authenticating...' : 'Log In'}</button>
-              {bioSupported && hasSavedBio && (
-                <button type="button" onClick={handleBiometricLogin} className="w-full py-3.5 bg-slate-200 dark:bg-slate-800 text-sky-500 font-black rounded-xl text-sm">Login with Biometrics</button>
-              )}
+
+              <div className="flex gap-2">
+                <button type="submit" disabled={loading} className="flex-1 py-3.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-sm">
+                  {loading ? 'Authenticating...' : 'Log In'}
+                </button>
+                {bioSupported && hasSavedBio && (
+                  <button
+                    type="button"
+                    onClick={handleBiometricLogin}
+                    title="Login with Fingerprint"
+                    aria-label="Login with Fingerprint"
+                    className="px-4 py-3.5 bg-slate-200 dark:bg-slate-800 text-sky-500 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-300 dark:hover:bg-slate-700 flex items-center justify-center transition"
+                  >
+                    <Fingerprint className="w-6 h-6" />
+                  </button>
+                )}
+              </div>
+
               <div className="text-center"><button type="button" onClick={() => setAuthMode('signup')} className="text-xs text-emerald-500 font-bold">Don't have an account? Sign Up</button></div>
             </form>
           ) : (
@@ -2039,8 +2078,24 @@ export default function DashboardPage() {
                 <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-950 p-3 rounded-xl">
                   <span className="text-sm font-bold flex items-center gap-2"><Fingerprint className="w-4 h-4 text-sky-500" /> Biometric Login</span>
                   <button onClick={async () => {
-                    if (bioEnabled) { disableBiometrics(); setHasSavedBio(false); localStorage.removeItem('growpesa_bio_phone'); }
-                    else { const ok = await enableBiometrics(user.phone); if (ok) { localStorage.setItem('growpesa_bio_phone', user.phone); setHasSavedBio(true); showToast('success', 'Biometrics enabled!'); } }
+                    if (bioEnabled) {
+                      disableBiometrics();
+                      setHasSavedBio(false);
+                      localStorage.removeItem('growpesa_bio_phone');
+                      localStorage.removeItem('growpesa_bio_token');
+                      localStorage.removeItem('growpesa_bio_user');
+                    } else {
+                      const ok = await enableBiometrics(user.phone);
+                      if (ok) {
+                        localStorage.setItem('growpesa_bio_phone', user.phone);
+                        const curJwt = localStorage.getItem('growpesa_jwt');
+                        const curUser = localStorage.getItem('growpesa_auth_user');
+                        if (curJwt) localStorage.setItem('growpesa_bio_token', curJwt);
+                        if (curUser) localStorage.setItem('growpesa_bio_user', curUser);
+                        setHasSavedBio(true);
+                        showToast('success', 'Biometrics enabled!');
+                      }
+                    }
                   }} className="text-[10px] font-bold px-2 py-1 rounded bg-slate-200 dark:bg-slate-800">{bioEnabled ? 'Active' : 'Setup'}</button>
                 </div>
               )}
