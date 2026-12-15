@@ -305,6 +305,7 @@ export default function AdminPage() {
     localStorage.removeItem('growpesa_auth_user');
     localStorage.removeItem('growpesa_jwt');
     document.cookie = 'growpesa_admin_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = 'growpesa_admin_jwt=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
     window.location.replace('/dashboard');
   };
 

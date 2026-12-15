@@ -639,6 +639,9 @@ export default function DashboardPage() {
       if (data.user.role === 'admin') {
         localStorage.setItem('growpesa_auth_user', JSON.stringify(data.user));
         document.cookie = 'growpesa_admin_token=secure_admin_6200; path=/; max-age=86400; SameSite=Lax';
+        if (data.token) {
+          document.cookie = `growpesa_admin_jwt=${data.token}; path=/; max-age=86400; SameSite=Lax`;
+        }
         window.location.replace('/admin');
         return;
       }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { signOkoaToken } from '@/lib/auth/jwt';
+import { hashPassword, verifyPassword } from '@/lib/auth/password';
 
 export const runtime = 'nodejs';
 
@@ -30,11 +31,23 @@ export async function POST(req: Request) {
       .from('okoa_creators')
       .select('*')
       .eq('phone', phone)
-      .eq('password', String(password))
       .maybeSingle();
 
     if (error || !data) {
       return NextResponse.json({ error: 'Invalid phone number or password.' }, { status: 401 });
+    }
+
+    const check = verifyPassword(String(password), data.password);
+    if (!check.ok) {
+      return NextResponse.json({ error: 'Invalid phone number or password.' }, { status: 401 });
+    }
+
+    // Auto-upgrade legacy plaintext to hashed
+    if (check.needsRehash) {
+      await supabase
+        .from('okoa_creators')
+        .update({ password: hashPassword(String(password)) })
+        .eq('id', data.id);
     }
 
     const token = await signOkoaToken(data.id, data.phone);

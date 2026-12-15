@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { signOkoaToken } from '@/lib/auth/jwt';
+import { hashPassword } from '@/lib/auth/password';
 
 export const runtime = 'nodejs';
 
@@ -56,7 +57,7 @@ export async function POST(req: Request) {
         username: cleanUsername,
         email: String(email).trim(),
         phone: cleanPhone,
-        password: String(password),
+        password: hashPassword(String(password)),
       })
       .select()
       .single();
