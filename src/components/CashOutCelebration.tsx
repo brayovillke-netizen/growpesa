@@ -1,199 +1,226 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { X, ArrowRight, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Trophy, X, Sparkles } from 'lucide-react';
 
-interface CashOutCelebrationProps {
+interface CashoutCelebrationProps {
   show: boolean;
-  game: 'crash' | 'mines';
-  betAmount: number;
-  multiplier: number;
-  winAmount: number;
-  walletBalance: number;
-  formatMoney: (n: number) => string;
+  amount: number;
+  multiplier?: number;
+  isMe?: boolean;
+  playerName?: string;
+  autoCloseMs?: number;
   onClose: () => void;
-  onPlayAgain: () => void;
-  onMoveToSavings?: () => void;
 }
 
-export function CashOutCelebration({
+const CONFETTI_COLORS = [
+  '#34d399',
+  '#fbbf24',
+  '#f472b6',
+  '#60a5fa',
+  '#a78bfa',
+  '#fb7185',
+];
+
+const CONFETTI_CSS = `
+@keyframes gpConfettiBurst {
+  0% { opacity: 0; transform: translate3d(0,0,0) rotate(0deg) scale(0.6); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--tx), var(--ty), 0) rotate(var(--rot)) scale(1); }
+}
+@keyframes gpPopIn {
+  0% { opacity: 0; transform: scale(0.88); }
+  100% { opacity: 1; transform: scale(1); }
+}
+`;
+
+export function CashoutCelebration({
   show,
-  game,
-  betAmount,
+  amount,
   multiplier,
-  winAmount,
-  walletBalance,
-  formatMoney,
+  isMe = true,
+  playerName = 'You',
+  autoCloseMs,
   onClose,
-  onPlayAgain,
-  onMoveToSavings,
-}: CashOutCelebrationProps) {
+}: CashoutCelebrationProps) {
   const [displayAmount, setDisplayAmount] = useState(0);
-  const [confetti, setConfetti] = useState<
-    { id: number; left: number; delay: number; duration: number; emoji: string; size: number }[]
-  >([]);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
-  const tier: 'normal' | 'big' | 'legendary' =
-    multiplier >= 10 ? 'legendary' : multiplier >= 3 ? 'big' : 'normal';
-
-  const tierEmoji = tier === 'legendary' ? '🏆' : tier === 'big' ? '🔥' : '🎉';
-  const tierText =
-    tier === 'legendary' ? 'LEGENDARY WIN!' : tier === 'big' ? 'HOT STREAK!' : 'YOU WON!';
-
+  // Auto-dismiss for other players' celebrations
   useEffect(() => {
     if (!show) return;
+    const ms = autoCloseMs ?? (isMe ? 0 : 2600);
+    if (!ms) return;
+    const t = setTimeout(() => onCloseRef.current(), ms);
+    return () => clearTimeout(t);
+  }, [show, isMe, autoCloseMs]);
 
-    // Count-up animation for win amount
-    setDisplayAmount(0);
-    const start = Date.now();
-    const duration = 900;
-    const timer = setInterval(() => {
-      const elapsed = Date.now() - start;
-      const progress = Math.min(1, elapsed / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplayAmount(Math.round(winAmount * eased));
-      if (progress >= 1) clearInterval(timer);
-    }, 16);
-
-    // Confetti particles — capped at 28 (GPU-safe on mobile)
-    const count = tier === 'legendary' ? 28 : tier === 'big' ? 22 : 14;
-    const emojis = ['🎉', '💰', '✨', '💎', '🏆', '🔥', '🪙'];
-    const particles = Array.from({ length: count }, (_, i) => ({
-      id: i,
-      left: Math.random() * 100,
-      delay: Math.random() * 0.6,
-      duration: 2.2 + Math.random() * 2.2,
-      emoji: emojis[Math.floor(Math.random() * emojis.length)],
-      size: 16 + Math.random() * 22,
-    }));
-    setConfetti(particles);
-
-    // Haptic vibration (mobile only)
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try {
-        navigator.vibrate(
-          tier === 'legendary'
-            ? [100, 50, 100, 50, 200]
-            : tier === 'big'
-            ? [80, 40, 120]
-            : [60, 30, 80]
-        );
-      } catch {}
+  // Count-up for own cashout
+  useEffect(() => {
+    if (!show || !isMe) {
+      setDisplayAmount(amount);
+      return;
     }
+    let raf = 0;
+    const start = performance.now();
+    const dur = 650;
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplayAmount(amount * eased);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [show, amount, isMe]);
 
-    return () => clearInterval(timer);
-  }, [show, winAmount, tier]);
+  const pieces = useMemo(() => {
+    const count = isMe ? 24 : 14;
+    return Array.from({ length: count }).map((_, i) => {
+      const angle = (i / count) * Math.PI * 2;
+      const dist = 60 + (i % 5) * 22;
+      return {
+        tx: Math.cos(angle) * dist,
+        ty: Math.sin(angle) * dist - 25,
+        rot: ((i * 47) % 360) + 'deg',
+        delay: (i % 6) * 35,
+        size: 5 + (i % 3) * 2,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      };
+    });
+  }, [isMe, show]);
 
   if (!show) return null;
 
-  const gradientBg =
-    tier === 'legendary'
-      ? 'from-amber-500 via-yellow-500 to-orange-500'
-      : tier === 'big'
-      ? 'from-rose-600 via-orange-500 to-amber-500'
-      : 'from-emerald-600 via-teal-600 to-emerald-700';
+  const tier =
+    (multiplier || 1) >= 10 || amount >= 10000
+      ? 'legendary'
+      : (multiplier || 1) >= 3 || amount >= 1000
+      ? 'big'
+      : 'normal';
 
-  const gameLabel = game === 'crash' ? 'CRASH CASHOUT' : 'MINES CASHOUT';
+  // ===== OTHER PLAYER: non-blocking top banner + burst =====
+  if (!isMe) {
+    return (
+      <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[115] pointer-events-none w-[92%] max-w-xs">
+        <style>{CONFETTI_CSS}</style>
+        <div className="relative">
+          <div className="absolute left-1/2 top-1/2 w-0 h-0 overflow-visible">
+            {pieces.map((p, i) => (
+              <span
+                key={i}
+                className="absolute block rounded-sm"
+                style={
+                  {
+                    width: `${p.size}px`,
+                    height: `${p.size}px`,
+                    backgroundColor: p.color,
+                    animation: `gpConfettiBurst 1.4s ease-out ${p.delay}ms both`,
+                    '--tx': `${p.tx}px`,
+                    '--ty': `${p.ty}px`,
+                    '--rot': p.rot,
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+          </div>
 
-  return (
-    <div
-      className="fixed inset-0 z-[200] bg-black/90 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      {/* Confetti layer — transform-only animation, no blur/filter */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {confetti.map((c) => (
-          <span
-            key={c.id}
-            className="absolute animate-casino-fall select-none"
-            style={{
-              left: `${c.left}%`,
-              fontSize: `${c.size}px`,
-              animationDelay: `${c.delay}s`,
-              animationDuration: `${c.duration}s`,
-              top: 0,
-              lineHeight: 1,
-            }}
-          >
-            {c.emoji}
-          </span>
-        ))}
+          <div className="relative rounded-2xl bg-emerald-600 text-white px-3.5 py-2.5 shadow-lg border border-emerald-400 flex items-center gap-2">
+            <Trophy className="w-4 h-4 shrink-0" />
+            <p className="text-xs font-black truncate">
+              {playerName} cashed out KES {Number(amount).toLocaleString()}
+              {multiplier ? ` @ ${Number(multiplier).toFixed(2)}x` : ''} 🎉
+            </p>
+          </div>
+        </div>
       </div>
+    );
+  }
 
-      {/* Card */}
+  // ===== OWN CASHOUT: center modal, no backdrop-blur =====
+  return (
+    <div className="fixed inset-0 z-[120] bg-black/80 flex items-center justify-center p-4">
+      <style>{CONFETTI_CSS}</style>
       <div
-        className={`relative w-full max-w-sm rounded-3xl bg-gradient-to-br ${gradientBg} p-6 text-center shadow-2xl border border-white/20 animate-celebration`}
-        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-xs rounded-3xl bg-slate-900 border border-emerald-500/40 p-5 text-center text-white shadow-2xl"
+        style={{ animation: 'gpPopIn 0.18s ease-out both' }}
       >
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 p-1.5 bg-black/25 rounded-full text-white"
-          aria-label="Close"
+          className="absolute top-3 right-3 p-1.5 rounded-lg bg-slate-800 text-slate-300"
         >
           <X className="w-4 h-4" />
         </button>
 
-        {/* Tier badge — static, no bounce on large emoji */}
-        <div className="text-6xl mb-2 leading-none">{tierEmoji}</div>
-        <p className="text-[11px] font-black uppercase tracking-widest text-white/85 mb-1">
-          {tierText}
-        </p>
-
-        {/* Multiplier — no drop-shadow filter */}
-        <h2 className="text-5xl font-black text-white tracking-tight leading-none">
-          {multiplier.toFixed(2)}x
-        </h2>
-
-        {/* Win amount — no drop-shadow filter */}
-        <div className="mt-5 bg-black/25 rounded-2xl p-4 border border-white/10">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">
-            {gameLabel}
-          </p>
-          <p className="text-4xl font-black text-white mt-1 tabular-nums">
-            +{formatMoney(displayAmount)}
-          </p>
-          <p className="text-[11px] font-bold text-white/75 mt-1">
-            From KES {betAmount} bet
-          </p>
+        <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl">
+          {pieces.map((p, i) => (
+            <span
+              key={i}
+              className="absolute left-1/2 top-1/3 block rounded-sm"
+              style={
+                {
+                  width: `${p.size}px`,
+                  height: `${p.size}px`,
+                  backgroundColor: p.color,
+                  animation: `gpConfettiBurst 1.5s ease-out ${p.delay}ms both`,
+                  '--tx': `${p.tx}px`,
+                  '--ty': `${p.ty}px`,
+                  '--rot': p.rot,
+                } as React.CSSProperties
+              }
+            />
+          ))}
         </div>
 
-        {tier !== 'normal' && (
-          <div className="mt-3 inline-block px-3 py-1 bg-white/25 rounded-full">
-            <p className="text-[10px] font-black text-white uppercase tracking-wider">
-              {tier === 'legendary' ? '🌟 Insane play!' : '⚡ Keep the streak going!'}
-            </p>
+        <div className="relative">
+          <div
+            className={`mx-auto mb-3 w-12 h-12 rounded-2xl flex items-center justify-center ${
+              tier === 'legendary'
+                ? 'bg-amber-400 text-slate-950'
+                : tier === 'big'
+                ? 'bg-emerald-500 text-slate-950'
+                : 'bg-emerald-500/20 text-emerald-400'
+            }`}
+          >
+            {tier === 'legendary' ? (
+              <Sparkles className="w-6 h-6" />
+            ) : (
+              <Trophy className="w-6 h-6" />
+            )}
           </div>
-        )}
 
-        {/* Wallet */}
-        <div className="mt-4 flex justify-between items-center text-xs font-bold text-white/95 px-1">
-          <span>Game Wallet</span>
-          <span>{formatMoney(walletBalance)}</span>
+          <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+            {tier === 'legendary'
+              ? 'Legendary Cashout'
+              : tier === 'big'
+              ? 'Big Win!'
+              : 'Cashed Out'}
+          </p>
+
+          <p className="text-3xl font-black mt-1 tabular-nums">
+            KES {displayAmount.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+          </p>
+
+          {multiplier ? (
+            <p className="text-xs font-bold text-emerald-400 mt-1">
+              @ {Number(multiplier).toFixed(2)}x
+            </p>
+          ) : null}
+
+          <p className="text-[10px] text-slate-400 mt-3">
+            Winnings added to your Game Wallet.
+          </p>
+
+          <button
+            onClick={onClose}
+            className="mt-4 w-full py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl text-xs"
+          >
+            Continue
+          </button>
         </div>
-
-        {/* Cross-sell CTA to Vault */}
-        {onMoveToSavings && (
-          <div className="mt-4 bg-white/15 border border-white/25 rounded-2xl p-3">
-            <p className="text-[10px] font-bold text-white/90 leading-tight mb-2 flex items-center justify-center gap-1">
-              <Sparkles className="w-3 h-3" />
-              Move winnings to your Vault — earn up to 20% APY
-            </p>
-            <button
-              onClick={onMoveToSavings}
-              className="w-full py-2 bg-white text-emerald-700 font-black rounded-xl text-xs flex items-center justify-center gap-1 shadow"
-            >
-              Move to Vault <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-        {/* Play Again */}
-        <button
-          onClick={onPlayAgain}
-          className="mt-3 w-full py-3 bg-black/35 text-white font-black rounded-xl text-sm"
-        >
-          Play Again 🔥
-        </button>
       </div>
     </div>
   );

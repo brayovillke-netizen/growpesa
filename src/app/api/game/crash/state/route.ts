@@ -11,10 +11,21 @@ import {
 
 export const runtime = 'nodejs';
 
-/**
- * GET /api/game/crash/state
- * Returns the current round (creating the next if needed), plus the caller's bet if phone is provided.
- */
+function normalizePhone(raw: string): string {
+  let p = String(raw || '').replace(/\s+/g, '').trim();
+  if (p.startsWith('+')) p = p.slice(1);
+  if (p.startsWith('254')) p = '0' + p.slice(3);
+  if (p.length === 9 && (p.startsWith('7') || p.startsWith('1'))) p = '0' + p;
+  return p;
+}
+
+function elapsedMsToMultiplierSafe(elapsedMs: number): number {
+  if (elapsedMs <= 0) return 1.0;
+  const growthRate = 0.065;
+  const mult = Math.exp(growthRate * (elapsedMs / 1000));
+  return Math.floor(mult * 100) / 100;
+}
+
 export async function GET(req: Request) {
   try {
     const supabase = createClient(
@@ -23,11 +34,12 @@ export async function GET(req: Request) {
     );
 
     const { searchParams } = new URL(req.url);
-    const phone = searchParams.get('phone')?.trim() || '';
+    const rawPhone = searchParams.get('phone')?.trim() || '';
+    const phone = rawPhone ? normalizePhone(rawPhone) : '';
 
     const now = Date.now();
 
-    // 1. Find active round (WAITING or RUNNING)
+    // 1. Active round
     const { data: activeRound } = await supabase
       .from('crash_rounds')
       .select('*')
@@ -38,13 +50,11 @@ export async function GET(req: Request) {
 
     let currentRound = activeRound;
 
-    // 2. If active round is WAITING and its window expired → promote to RUNNING
+    // 2. WAITING → RUNNING
     if (currentRound && currentRound.status === 'WAITING') {
       const startMs = new Date(currentRound.start_at).getTime();
       if (now - startMs >= CRASH_WAITING_MS) {
-        const durationMs = crashPointToDurationMs(Number(currentRound.crash_point));
         const startedAt = new Date(startMs + CRASH_WAITING_MS).toISOString();
-
         const { data: promoted } = await supabase
           .from('crash_rounds')
           .update({ status: 'RUNNING', started_at: startedAt })
@@ -52,12 +62,11 @@ export async function GET(req: Request) {
           .eq('status', 'WAITING')
           .select('*')
           .single();
-
         if (promoted) currentRound = promoted;
       }
     }
 
-    // 3. If active round is RUNNING and its crash time has passed → promote to CRASHED, settle bets
+    // 3. RUNNING → CRASHED + settle busted bets
     if (currentRound && currentRound.status === 'RUNNING') {
       const startedMs = new Date(currentRound.started_at).getTime();
       const durationMs = crashPointToDurationMs(Number(currentRound.crash_point));
@@ -73,20 +82,22 @@ export async function GET(req: Request) {
           .single();
 
         if (crashed) {
-          // Settle any PLACED bets as BUSTED
           await supabase
             .from('crash_bets')
             .update({ status: 'BUSTED', ended_at: new Date().toISOString() })
             .eq('round_id', crashed.id)
             .eq('status', 'PLACED');
-
           currentRound = crashed;
         }
       }
     }
 
-    // 4. If there's no active round, or last round is CRASHED and cooldown has elapsed → create new WAITING round
-    if (!currentRound || (currentRound.status === 'CRASHED' && now - new Date(currentRound.crashed_at).getTime() >= CRASH_CRASHED_MS)) {
+    // 4. Create next WAITING round after cooldown
+    if (
+      !currentRound ||
+      (currentRound.status === 'CRASHED' &&
+        now - new Date(currentRound.crashed_at).getTime() >= CRASH_CRASHED_MS)
+    ) {
       const serverSeed = generateServerSeed();
       const seedHash = sha256Hex(serverSeed);
       const crashPoint = computeCrashPointFromSeed(serverSeed);
@@ -106,9 +117,8 @@ export async function GET(req: Request) {
       if (newRound) currentRound = newRound;
     }
 
-    // 5. Recompute live state for the response
+    // 5. Compose round state
     let liveMultiplier = 1.0;
-    let timeRemainingMs = 0;
     let currentRoundOut: any = null;
 
     if (currentRound) {
@@ -121,7 +131,10 @@ export async function GET(req: Request) {
       };
 
       if (currentRound.status === 'WAITING') {
-        timeRemainingMs = Math.max(0, CRASH_WAITING_MS - (now - new Date(currentRound.start_at).getTime()));
+        const timeRemainingMs = Math.max(
+          0,
+          CRASH_WAITING_MS - (now - new Date(currentRound.start_at).getTime())
+        );
         currentRoundOut = { ...base, timeRemainingMs };
       } else if (currentRound.status === 'RUNNING') {
         const startedMs = new Date(currentRound.started_at).getTime();
@@ -155,36 +168,94 @@ export async function GET(req: Request) {
       }
     }
 
-    // 6. Caller's bet in this round (if phone provided)
+    // 6. Caller bet
     let myBet: any = null;
     if (phone && currentRound) {
-      const cleanPhone = phone;
-      const altPhone = cleanPhone.startsWith('0')
-        ? '254' + cleanPhone.slice(1)
-        : cleanPhone.startsWith('254')
-        ? '0' + cleanPhone.slice(3)
-        : cleanPhone;
+      const altPhone = phone.startsWith('0')
+        ? '254' + phone.slice(1)
+        : phone.startsWith('254')
+        ? '0' + phone.slice(3)
+        : phone;
 
       const { data: bet } = await supabase
         .from('crash_bets')
         .select('*')
         .eq('round_id', currentRound.id)
-        .in('phone', [cleanPhone, altPhone])
+        .in('phone', [phone, altPhone])
         .maybeSingle();
 
       if (bet) {
         myBet = {
-          id: bet.id,
+          id: String(bet.id),
           betAmount: Number(bet.bet_amount),
           autoCashout: bet.auto_cashout ? Number(bet.auto_cashout) : null,
           status: bet.status,
-          cashoutMultiplier: bet.cashout_multiplier ? Number(bet.cashout_multiplier) : null,
-          payout: Number(bet.payout),
+          cashoutMultiplier: bet.cashout_multiplier
+            ? Number(bet.cashout_multiplier)
+            : null,
+          payout: Number(bet.payout) || 0,
         };
       }
     }
 
-    // 7. Recent history (last 10 crashed rounds for display)
+    // 7. Round cashouts (for global celebration + live strip)
+    let roundCashouts: any[] = [];
+    if (currentRound) {
+      const { data: cashoutsData } = await supabase
+        .from('crash_bets')
+        .select('id, phone, bet_amount, cashout_multiplier, payout, ended_at')
+        .eq('round_id', currentRound.id)
+        .eq('status', 'CASHED_OUT')
+        .order('ended_at', { ascending: true });
+
+      if (cashoutsData && cashoutsData.length > 0) {
+        const uniquePhones = Array.from(
+          new Set(cashoutsData.map((b: any) => normalizePhone(b.phone)).filter(Boolean))
+        );
+
+        const nameByLast9: Record<string, string> = {};
+        if (uniquePhones.length > 0) {
+          const orParts: string[] = [];
+          uniquePhones.slice(0, 30).forEach((p) => {
+            const alt = p.startsWith('0')
+              ? '254' + p.slice(1)
+              : p.startsWith('254')
+              ? '0' + p.slice(3)
+              : p;
+            orParts.push(`phone.eq.${p}`);
+            if (alt !== p) orParts.push(`phone.eq.${alt}`);
+          });
+
+          const { data: mems } = await supabase
+            .from('members')
+            .select('phone, full_name')
+            .or(orParts.join(','));
+
+          (mems || []).forEach((m: any) => {
+            const k = normalizePhone(m.phone).slice(-9);
+            if (m.full_name) nameByLast9[k] = m.full_name;
+          });
+        }
+
+        roundCashouts = cashoutsData.map((b: any) => {
+          const bp = normalizePhone(b.phone);
+          const nm = nameByLast9[bp.slice(-9)] || 'Player';
+          const firstName = nm.split(' ')[0] || 'Player';
+          const isMe = !!phone && bp === phone;
+          return {
+            id: String(b.id),
+            playerName: isMe ? 'You' : firstName,
+            realName: nm,
+            payout: Number(b.payout) || 0,
+            multiplier: Number(b.cashout_multiplier) || 1,
+            isMe,
+            endedAt: b.ended_at,
+          };
+        });
+      }
+    }
+
+    // 8. History
     const { data: history } = await supabase
       .from('crash_rounds')
       .select('round_number, crash_point, crashed_at')
@@ -203,17 +274,11 @@ export async function GET(req: Request) {
       round: currentRoundOut,
       myBet,
       history: historyOut,
+      roundCashouts,
       serverNow: now,
     });
   } catch (err: any) {
     console.error('[crash/state]', err);
     return NextResponse.json({ error: err.message || 'Server error' }, { status: 500 });
   }
-}
-
-function elapsedMsToMultiplierSafe(elapsedMs: number): number {
-  if (elapsedMs <= 0) return 1.0;
-  const growthRate = 0.065;
-  const mult = Math.exp(growthRate * (elapsedMs / 1000));
-  return Math.floor(mult * 100) / 100;
 }
