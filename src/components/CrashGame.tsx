@@ -86,6 +86,7 @@ export function CrashGame({
   const [liveMult, setLiveMult] = useState(1.0);
   const [justCrashed, setJustCrashed] = useState(false);
   const [muted, setMutedState] = useState(false);
+  const [showBetModal, setShowBetModal] = useState(false);
 
   const [celebration, setCelebration] = useState<{
     multiplier: number;
@@ -227,19 +228,41 @@ export function CrashGame({
     return () => clearTimeout(t);
   }, [notice]);
 
-  const placeBet = async () => {
+  // Lock body scroll while bet modal is open (prevents keyboard scroll-pan glitch)
+  useEffect(() => {
+    if (!showBetModal) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [showBetModal]);
+
+  // Auto-close modal if round transitions to RUNNING
+  useEffect(() => {
+    if (round?.status !== 'WAITING' && showBetModal) {
+      setShowBetModal(false);
+    }
+  }, [round?.status, showBetModal]);
+
+  const placeBet = async (): Promise<boolean> => {
     setError(null);
     setNotice(null);
     unlockAudio();
 
     if (!round || round.status !== 'WAITING') {
-      return setError('Betting window just closed — wait for the next round.');
+      setError('Betting window just closed — wait for the next round.');
+      return false;
     }
 
     const amt = parseFloat(betInput);
-    if (isNaN(amt) || amt < 10) return setError('Minimum bet is KES 10.');
+    if (isNaN(amt) || amt < 10) {
+      setError('Minimum bet is KES 10.');
+      return false;
+    }
     if (amt > gamblingBalance) {
-      return setError('Insufficient Game Wallet balance. Top up to play.');
+      setError('Insufficient Game Wallet balance. Top up to play.');
+      return false;
     }
 
     const auto = parseFloat(autoCashoutInput);
@@ -263,8 +286,10 @@ export function CrashGame({
       setNotice(`Bet placed: ${formatMoney(amt)}${auto > 1 ? ` · Auto cashout at ${auto.toFixed(2)}x` : ''}`);
       onBalanceChange();
       fetchState();
+      return true;
     } catch (e: any) {
       setError(friendlyError(e.message));
+      return false;
     } finally {
       setPlacing(false);
     }
@@ -520,7 +545,7 @@ export function CrashGame({
         )}
       </div>
 
-      {error && (
+      {error && !showBetModal && (
         <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 text-xs font-bold flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span className="flex-1">{error}</span>
@@ -536,84 +561,114 @@ export function CrashGame({
         </div>
       )}
 
+      {/* PLACE BET — button opens fixed modal (prevents Android keyboard glitch) */}
       {round?.status === 'WAITING' && !myBet && (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-          <div className="flex justify-between items-center">
-            <p className="text-xs font-black uppercase text-slate-500">Place Bet</p>
-            <span
-              className={`text-[10px] font-bold ${
-                canAffordBet ? 'text-rose-500' : 'text-amber-500'
-              }`}
-            >
-              Wallet: {formatMoney(gamblingBalance)}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
-                Bet (KES)
-              </label>
-              <input
-                type="number"
-                value={betInput}
-                onChange={(e) => setBetInput(e.target.value)}
-                min={10}
-                className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-black"
-              />
-            </div>
-            <div>
-              <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
-                Auto Cashout (optional)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                value={autoCashoutInput}
-                onChange={(e) => setAutoCashoutInput(e.target.value)}
-                placeholder="e.g. 2.00"
-                className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-black"
-              />
-            </div>
-          </div>
+        <button
+          onClick={() => setShowBetModal(true)}
+          className="w-full py-4 bg-gradient-to-r from-rose-600 to-orange-600 text-white font-black rounded-2xl text-base shadow-lg flex items-center justify-center gap-2"
+        >
+          <PlusCircle className="w-5 h-5" /> Place Bet
+        </button>
+      )}
 
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[9px] font-black uppercase text-slate-400 mr-1">Quick auto:</span>
-            {AUTO_PRESETS.map((p) => {
-              const active = parseFloat(autoCashoutInput) === p;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setAutoCashoutInput(p.toString())}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${
-                    active
-                      ? 'bg-rose-600 text-white border-rose-500 shadow'
-                      : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-400'
-                  }`}
-                >
-                  {p}x
-                </button>
-              );
-            })}
-          </div>
+      {showBetModal && round?.status === 'WAITING' && !myBet && (
+        <div className="fixed inset-0 z-[120] bg-black/80 flex items-end justify-center p-4 pb-6">
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 space-y-4 shadow-2xl">
+            <div className="flex justify-between items-center">
+              <p className="text-sm font-black">Place Bet</p>
+              <button
+                onClick={() => setShowBetModal(false)}
+                className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 font-black text-xs"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex justify-between text-[11px] font-bold">
+              <span className="text-slate-500">Wallet</span>
+              <span className={canAffordBet ? 'text-rose-500' : 'text-amber-500'}>
+                {formatMoney(gamblingBalance)}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
+                  Bet (KES)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={betInput}
+                  onChange={(e) => setBetInput(e.target.value)}
+                  className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-3 text-base font-black"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
+                  Auto Cashout
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={autoCashoutInput}
+                  onChange={(e) => setAutoCashoutInput(e.target.value)}
+                  placeholder="optional"
+                  className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-3 text-base font-black"
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[9px] font-black uppercase text-slate-400 mr-1">Quick auto:</span>
+              {AUTO_PRESETS.map((p) => {
+                const active = parseFloat(autoCashoutInput) === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setAutoCashoutInput(p.toString())}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black border ${
+                      active
+                        ? 'bg-rose-600 text-white border-rose-500'
+                        : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {p}x
+                  </button>
+                );
+              })}
+            </div>
 
-          {!canAffordBet ? (
-            <button
-              onClick={() => onOpenTopup?.()}
-              className="w-full py-3 bg-amber-500 text-slate-950 font-black rounded-xl text-sm flex items-center justify-center gap-2"
-            >
-              <Wallet className="w-4 h-4" /> Top Up Wallet
-            </button>
-          ) : (
-            <button
-              onClick={placeBet}
-              disabled={placing}
-              className="w-full py-3 bg-gradient-to-r from-rose-600 to-orange-600 text-white font-black rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2 shadow-md"
-            >
-              <PlusCircle className="w-4 h-4" />
-              {placing ? 'Placing bet...' : `Place Bet (KES ${parseFloat(betInput) || 0})`}
-            </button>
-          )}
+            {error && (
+              <div className="p-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 text-[11px] font-bold">
+                {error}
+              </div>
+            )}
+
+            {!canAffordBet ? (
+              <button
+                onClick={() => {
+                  setShowBetModal(false);
+                  onOpenTopup?.();
+                }}
+                className="w-full py-3 bg-amber-500 text-slate-950 font-black rounded-xl text-sm flex items-center justify-center gap-2"
+              >
+                <Wallet className="w-4 h-4" /> Top Up Wallet
+              </button>
+            ) : (
+              <button
+                onClick={async () => {
+                  const ok = await placeBet();
+                  if (ok) setShowBetModal(false);
+                }}
+                disabled={placing}
+                className="w-full py-3.5 bg-gradient-to-r from-rose-600 to-orange-600 text-white font-black rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                <PlusCircle className="w-4 h-4" />
+                {placing ? 'Placing bet...' : `Confirm Bet (KES ${parseFloat(betInput) || 0})`}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
