@@ -9,6 +9,7 @@ import {
 } from '@/lib/game/minesMath';
 import { Bomb, Gem, RotateCcw, HandCoins, Trophy, AlertTriangle, Grid3x3, Sparkles } from 'lucide-react';
 import { unlockAudio, playBetPlaced, playMinesGem, playMinesBomb, playCashout } from '@/lib/sound';
+
 interface ActiveMinesGame {
   id: string;
   betAmount: number;
@@ -38,7 +39,6 @@ export function MinesGame({
   gamblingBalance,
   formatMoney,
   onBalanceChange,
-  onMoveToSavings,
 }: MinesGameProps) {
   const [betInput, setBetInput] = useState('50');
   const [minesCount, setMinesCount] = useState<number>(3);
@@ -54,12 +54,6 @@ export function MinesGame({
   const [starting, setStarting] = useState(false);
   const [cashingOut, setCashingOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const [celebration, setCelebration] = useState<{
-    multiplier: number;
-    winAmount: number;
-    betAmount: number;
-  } | null>(null);
 
   const fetchActiveGame = useCallback(async () => {
     if (!userPhone) return;
@@ -172,11 +166,6 @@ export function MinesGame({
           payout: data.payout,
           multiplier: data.multiplier,
         });
-        setCelebration({
-          multiplier: Number(data.multiplier),
-          winAmount: Number(data.payout),
-          betAmount: game.betAmount,
-        });
         onBalanceChange();
         return;
       }
@@ -228,11 +217,6 @@ export function MinesGame({
         status: 'CASHED_OUT',
         payout: data.payout,
         multiplier: data.multiplier,
-      });
-      setCelebration({
-        multiplier: Number(data.multiplier),
-        winAmount: Number(data.payout),
-        betAmount: game.betAmount,
       });
       onBalanceChange();
     } catch (e: any) {
@@ -309,7 +293,7 @@ export function MinesGame({
             <button
               onClick={startGame}
               disabled={starting}
-              className="w-full py-3 bg-gradient-to-r from-rose-600 to-orange-600 text-white font-black rounded-xl text-sm disabled:opacity-50"
+              className="w-full py-3 bg-rose-600 text-white font-black rounded-xl text-sm disabled:opacity-50"
             >
               {starting ? 'Starting...' : `Start Mines (KES ${betNum || 0})`}
             </button>
@@ -434,12 +418,11 @@ export function MinesGame({
               let cls =
                 'aspect-square rounded-xl flex items-center justify-center font-black text-lg transition border ';
               if (isHitTile) {
-                cls += 'bg-rose-600 text-white border-rose-400 scale-105';
+                cls += 'bg-rose-600 text-white border-rose-400';
               } else if (isRevealed && isMine) {
                 cls += 'bg-rose-500/40 text-rose-200 border-rose-500/40';
               } else if (isRevealed) {
-                cls +=
-                  'bg-emerald-500 text-slate-950 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.45)]';
+                cls += 'bg-emerald-500 text-slate-950 border-emerald-400';
               } else if (isEnded && isMine) {
                 cls += 'bg-rose-900/30 text-rose-500/70 border-rose-800/40';
               } else {
@@ -505,31 +488,6 @@ export function MinesGame({
           )}
         </div>
       )}
-
-      {/* CASH OUT CELEBRATION */}
-      <CashOutCelebration
-        show={!!celebration}
-        game="mines"
-        betAmount={celebration?.betAmount || 0}
-        multiplier={celebration?.multiplier || 0}
-        winAmount={celebration?.winAmount || 0}
-        walletBalance={gamblingBalance}
-        formatMoney={formatMoney}
-        onClose={() => setCelebration(null)}
-        onPlayAgain={() => {
-          setCelebration(null);
-          resetView();
-        }}
-        onMoveToSavings={
-          onMoveToSavings
-            ? () => {
-                setCelebration(null);
-                resetView();
-                onMoveToSavings();
-              }
-            : undefined
-        }
-      />
     </div>
   );
 }
