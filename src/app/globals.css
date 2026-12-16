@@ -14,3 +14,54 @@
 body {
   -webkit-tap-highlight-color: transparent;
 }
+
+/* ===== CASINO CELEBRATION ANIMATIONS ===== */
+@keyframes casino-fall {
+  0% {
+    transform: translateY(-10vh) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(720deg);
+    opacity: 0;
+  }
+}
+
+.animate-casino-fall {
+  animation: casino-fall linear forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes ticker-slide {
+  0% {
+    transform: translateX(20px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-ticker {
+  animation: ticker-slide 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes celebration-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-celebration {
+  animation: celebration-pop 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}

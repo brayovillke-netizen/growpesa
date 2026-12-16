@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { WinnersTicker } from '@/components/WinnersTicker';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import InstallPrompt from '@/components/InstallPrompt';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
@@ -1791,6 +1792,9 @@ export default function DashboardPage() {
       {/* ===== CASINO (tabbed: Crash / Mines / History) ===== */}
       {activeView === 'casino' && (
         <div className="space-y-4">
+          {/* Recent Winners ticker */}
+          <WinnersTicker formatMoney={formatMoney} />
+
           {/* Casino Balance Card */}
           <div className="rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 p-6 text-white space-y-4 shadow-lg">
             <div className="flex items-center justify-between">
