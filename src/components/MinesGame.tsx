@@ -9,7 +9,7 @@ import {
 } from '@/lib/game/minesMath';
 import { Bomb, Gem, RotateCcw, HandCoins, Trophy, AlertTriangle, Grid3x3, Sparkles } from 'lucide-react';
 import { unlockAudio, playBetPlaced, playMinesGem, playMinesBomb, playCashout } from '@/lib/sound';
-import { CashOutCelebration } from '@/components/CashOutCelebration';
+import { CashOutCelebration } from '@/components/CashoutCelebration';
 
 interface ActiveMinesGame {
   id: string;
