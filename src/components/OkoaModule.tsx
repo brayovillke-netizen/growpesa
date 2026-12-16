@@ -61,6 +61,13 @@ export function OkoaModule({
 
   const [isUploading, setIsUploading] = useState(false);
 
+  // 12A — setup login details modal state
+  const [showSetupModal, setShowSetupModal] = useState(false);
+  const [setupEmail, setSetupEmail] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [setupUsername, setSetupUsername] = useState('');
+  const [setupSaving, setSetupSaving] = useState(false);
+
   const qrRef = useRef<HTMLDivElement>(null);
 
   const showToast = (type: 'success' | 'error', message: string) => {
@@ -74,19 +81,48 @@ export function OkoaModule({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memberName, memberPhone]);
 
+  // 12B — auto-session (GrowPesa JWT → Buy Me Soda account)
   useEffect(() => {
     const saved = localStorage.getItem('okoa_creator');
     const jwt = localStorage.getItem('okoa_jwt');
-    if (saved && jwt) {
-      try {
-        const parsed = JSON.parse(saved);
-        setCreator(parsed);
-        fetchWallet(parsed.id);
-      } catch {}
+    const last9 = (p: any) => String(p || '').replace(/\D/g, '').slice(-9);
+
+    let parsedSaved: any = null;
+    try { parsedSaved = saved ? JSON.parse(saved) : null; } catch {}
+
+    const sameMember = !memberPhone || !parsedSaved || last9(parsedSaved.phone) === last9(memberPhone);
+
+    if (parsedSaved && jwt && sameMember) {
+      setCreator(parsedSaved);
+      fetchWallet(parsedSaved.id);
+      return;
+    }
+
+    const memberJwt = typeof window !== 'undefined' ? localStorage.getItem('growpesa_jwt') : null;
+    if (memberJwt) {
+      (async () => {
+        try {
+          const res = await fetch('/api/okoa/session', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${memberJwt}`,
+            },
+          });
+          const data = await res.json();
+          if (data.success && data.creator && data.token) {
+            localStorage.setItem('okoa_jwt', data.token);
+            localStorage.setItem('okoa_creator', JSON.stringify(data.creator));
+            setCreator(data.creator);
+            fetchWallet(data.creator.id);
+          }
+        } catch {}
+      })();
     } else if (saved && !jwt) {
       localStorage.removeItem('okoa_creator');
     }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberPhone]);
 
   const fetchWallet = async (creatorId: string) => {
     const { data } = await supabase
@@ -173,6 +209,44 @@ export function OkoaModule({
     } catch {
       setLoading(false);
       showToast('error', 'Connection error. Please try again.');
+    }
+  };
+
+  // 12C — save login details (email, password, optional username)
+  const saveLoginSetup = async () => {
+    if (!creator) return;
+    if (!setupEmail.trim() || !setupEmail.includes('@')) {
+      return showToast('error', 'Enter a valid email.');
+    }
+    if (!setupPassword || setupPassword.length < 4) {
+      return showToast('error', 'Password must be at least 4 characters.');
+    }
+    setSetupSaving(true);
+    try {
+      const jwt = localStorage.getItem('okoa_jwt') || localStorage.getItem('growpesa_jwt');
+      const res = await fetch('/api/okoa/setup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${jwt}`,
+        },
+        body: JSON.stringify({
+          username: setupUsername.trim() || creator.username,
+          email: setupEmail.trim(),
+          password: setupPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Could not save');
+      setCreator(data.creator);
+      localStorage.setItem('okoa_creator', JSON.stringify(data.creator));
+      setShowSetupModal(false);
+      setSetupPassword('');
+      showToast('success', 'Login details saved!');
+    } catch (e: any) {
+      showToast('error', e.message || 'Could not save');
+    } finally {
+      setSetupSaving(false);
     }
   };
 
@@ -441,6 +515,25 @@ export function OkoaModule({
               <LogOut className="w-5 h-5 text-slate-400" />
             </button>
           </div>
+
+          {/* 12D — prompt to set login details */}
+          {(!creator.has_password || !creator.email) && (
+            <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-amber-300">
+                Set an email & password so you can log in to Buy Me Soda from anywhere.
+              </p>
+              <button
+                onClick={() => {
+                  setSetupEmail(creator.email || '');
+                  setSetupUsername(creator.username || '');
+                  setShowSetupModal(true);
+                }}
+                className="px-3 py-1.5 bg-amber-500 text-slate-950 rounded-lg text-[10px] font-black shrink-0"
+              >
+                Set up
+              </button>
+            </div>
+          )}
 
           {/* Balances */}
           <div className="space-y-3">
@@ -743,6 +836,59 @@ export function OkoaModule({
                   className="w-full py-3 bg-indigo-500 text-white font-black rounded-xl text-sm hover:bg-indigo-400 transition disabled:opacity-50"
                 >
                   {loading ? 'Processing...' : 'Confirm Withdrawal'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 12E — SETUP LOGIN DETAILS MODAL */}
+          {showSetupModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
+              <div className="bg-slate-900 border border-slate-700 rounded-3xl w-full max-w-sm p-6 shadow-2xl space-y-4">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-lg font-black text-white">Set Login Details</h3>
+                  <button onClick={() => setShowSetupModal(false)}>
+                    <X className="w-5 h-5 text-slate-400" />
+                  </button>
+                </div>
+                <p className="text-xs text-slate-400">
+                  Use these to log in at <span className="font-mono">/okoa</span> on any device.
+                </p>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase">Username</label>
+                  <input
+                    type="text"
+                    value={setupUsername}
+                    onChange={(e) => setSetupUsername(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase">Email</label>
+                  <input
+                    type="email"
+                    value={setupEmail}
+                    onChange={(e) => setSetupEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase">Password</label>
+                  <input
+                    type="password"
+                    value={setupPassword}
+                    onChange={(e) => setSetupPassword(e.target.value)}
+                    placeholder="Min 4 characters"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white mt-1"
+                  />
+                </div>
+                <button
+                  onClick={saveLoginSetup}
+                  disabled={setupSaving}
+                  className="w-full py-3 bg-indigo-500 text-white font-black rounded-xl text-sm disabled:opacity-50"
+                >
+                  {setupSaving ? 'Saving...' : 'Save Login Details'}
                 </button>
               </div>
             </div>

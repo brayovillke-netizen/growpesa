@@ -1,15 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { ensureMatchlabProfile, ensureOkoaAccount, normalizePhone } from '@/lib/auth/ensureAccounts';
 
 export const runtime = 'nodejs';
-
-function normalizePhone(raw: string): string {
-  let p = String(raw || '').replace(/\s+/g, '').trim();
-  if (p.startsWith('+')) p = p.slice(1);
-  if (p.startsWith('254')) p = '0' + p.slice(3);
-  if (p.length === 9 && (p.startsWith('7') || p.startsWith('1'))) p = '0' + p;
-  return p;
-}
 
 function generateReferralCode(name: string): string {
   const namePart = name.trim().split(' ')[0].slice(-3).toUpperCase().padEnd(3, 'X');
@@ -82,6 +75,10 @@ export async function POST(req: Request) {
     if (error) {
       return NextResponse.json({ error: error.message || 'Signup failed' }, { status: 500 });
     }
+
+    // Auto-create MatchLab profile + Buy Me Soda (Okoa) account with current info
+    await ensureMatchlabProfile(supabase, cleanPhone, String(name).trim());
+    await ensureOkoaAccount(supabase, cleanPhone, String(name).trim());
 
     return NextResponse.json({
       success: true,

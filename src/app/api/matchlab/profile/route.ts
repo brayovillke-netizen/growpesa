@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { normalizePhone, altPhone } from '@/lib/matchlab/phone';
+import { ensureMatchlabProfile } from '@/lib/auth/ensureAccounts';
 
 export const runtime = 'nodejs';
 
@@ -17,19 +18,22 @@ export async function GET(req: Request) {
 
     const phone = normalizePhone(rawPhone);
 
-    const { data: profile } = await supabase
-      .from('matchlab_profiles')
-      .select(
-        'id, phone, display_name, age, gender, looking_for, bio, city, lat_rounded, lng_rounded, pref_min_age, pref_max_age, max_distance_km, is_active, is_premium, premium_until, premium_plan, created_at, updated_at'
-      )
-      .eq('phone', phone)
-      .maybeSingle();
-
     const { data: member } = await supabase
       .from('members')
       .select('full_name, avatar_url, phone, savings_balance, gambling_balance')
       .or(`phone.eq.${phone},phone.eq.${altPhone(phone)}`)
       .maybeSingle();
+
+    let { data: profile } = await supabase
+      .from('matchlab_profiles')
+      .select('*')
+      .eq('phone', phone)
+      .maybeSingle();
+
+    // Lazy-create for existing members who signed up before auto-profiles
+    if (!profile) {
+      profile = await ensureMatchlabProfile(supabase, phone, member?.full_name || 'Member', member?.avatar_url);
+    }
 
     const isPremium = !!profile && (
       (profile.premium_until && new Date(profile.premium_until) > new Date()) ||
@@ -40,7 +44,6 @@ export async function GET(req: Request) {
 
     let likesUsed = 0;
     let photosUsed = 0;
-
     if (profile) {
       const { data: usageRow } = await supabase
         .from('matchlab_daily_usage')
@@ -48,14 +51,16 @@ export async function GET(req: Request) {
         .eq('phone', phone)
         .eq('usage_date', todayStr)
         .maybeSingle();
-
       likesUsed = Number(usageRow?.likes_used) || 0;
       photosUsed = Number(usageRow?.photos_used) || 0;
     }
 
+    const complete = Boolean(profile?.age && profile?.gender && profile?.looking_for);
+
     return NextResponse.json({
       success: true,
       profile: profile || null,
+      profileCompleted: complete,
       isPremium,
       premiumUntil: profile?.premium_until || null,
       usage: {
@@ -107,15 +112,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Display name is required' }, { status: 400 });
     }
 
-    const ageNum = Number(age);
-    if (isNaN(ageNum) || ageNum < 18 || ageNum > 100) {
-      return NextResponse.json({ error: 'Age must be between 18 and 100' }, { status: 400 });
+    let ageNum: number | null = null;
+    if (age !== null && age !== undefined && String(age).trim() !== '') {
+      ageNum = Number(age);
+      if (isNaN(ageNum) || ageNum < 18 || ageNum > 100) {
+        return NextResponse.json({ error: 'Age must be between 18 and 100' }, { status: 400 });
+      }
     }
 
-    if (!['male', 'female', 'other'].includes(gender)) {
+    const genderVal = gender && String(gender).trim() !== '' ? String(gender) : null;
+    if (genderVal && !['male', 'female', 'other'].includes(genderVal)) {
       return NextResponse.json({ error: 'Invalid gender' }, { status: 400 });
     }
-    if (!['male', 'female', 'any'].includes(looking_for)) {
+
+    const lookingVal = looking_for && String(looking_for).trim() !== '' ? String(looking_for) : null;
+    if (lookingVal && !['male', 'female', 'any'].includes(lookingVal)) {
       return NextResponse.json({ error: 'Invalid looking_for' }, { status: 400 });
     }
 
@@ -132,8 +143,8 @@ export async function POST(req: Request) {
       p_phone: phone,
       p_display_name: String(display_name).trim(),
       p_age: ageNum,
-      p_gender: gender,
-      p_looking_for: looking_for,
+      p_gender: genderVal,
+      p_looking_for: lookingVal,
       p_bio: String(bio || '').trim(),
       p_city: String(city || '').trim(),
       p_lat: latNum,

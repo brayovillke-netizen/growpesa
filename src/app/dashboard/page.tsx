@@ -335,6 +335,8 @@ export default function DashboardPage() {
         setUser(null); setLedger([]); setActiveSubscriptions([]); setActiveLoan(null); setMainPool(0);
         localStorage.removeItem('growpesa_auth_user');
         localStorage.removeItem('growpesa_jwt');
+        localStorage.removeItem('okoa_jwt');
+        localStorage.removeItem('okoa_creator');
         // Keep growpesa_bio_token / growpesa_bio_user so biometrics still works
         setMessage('Logged out due to 5 minutes inactivity.');
         setAuthMode('login');
@@ -661,6 +663,8 @@ export default function DashboardPage() {
         gambling_balance: data.user.gambling_balance,
       };
       localStorage.setItem('growpesa_auth_user', JSON.stringify(loggedInUser));
+      if (data.okoaToken) localStorage.setItem('okoa_jwt', data.okoaToken);
+      if (data.okoaCreator) localStorage.setItem('okoa_creator', JSON.stringify(data.okoaCreator));
 
       // Save biometric backup token/user if biometrics are enabled or configured on this device
       const bioPhone = localStorage.getItem('growpesa_bio_phone');
@@ -812,6 +816,8 @@ export default function DashboardPage() {
     setUser(null); setLedger([]); setActiveSubscriptions([]); setActiveLoan(null); setMainPool(0);
     localStorage.removeItem('growpesa_auth_user');
     localStorage.removeItem('growpesa_jwt');
+    localStorage.removeItem('okoa_jwt');
+    localStorage.removeItem('okoa_creator');
     // Keep growpesa_bio_token / growpesa_bio_user / biometric ID so fingerprint login still works
   };
 

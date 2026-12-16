@@ -1,16 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { signMemberToken, signAdminToken } from '@/lib/auth/jwt';
+import { signMemberToken, signAdminToken, signOkoaToken } from '@/lib/auth/jwt';
+import { ensureMatchlabProfile, ensureOkoaAccount, normalizePhone } from '@/lib/auth/ensureAccounts';
 
 export const runtime = 'nodejs';
-
-function normalizePhone(raw: string): string {
-  let p = String(raw || '').replace(/\s+/g, '').trim();
-  if (p.startsWith('+')) p = p.slice(1);
-  if (p.startsWith('254')) p = '0' + p.slice(3);
-  if (p.length === 9 && (p.startsWith('7') || p.startsWith('1'))) p = '0' + p;
-  return p;
-}
 
 function generateReferralCode(name: string): string {
   const namePart = name.trim().split(' ')[0].slice(-3).toUpperCase().padEnd(3, 'X');
@@ -40,7 +33,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'PIN must be 4 digits' }, { status: 400 });
     }
 
-    // Admin special case
     if (cleanPhone === '0700413388' && cleanPin === '6200') {
       const token = await signAdminToken(cleanPhone);
       return NextResponse.json({
@@ -54,7 +46,6 @@ export async function POST(req: Request) {
       });
     }
 
-    // Regular member
     const { data, error } = await supabase
       .from('members')
       .select('*')
@@ -74,12 +65,10 @@ export async function POST(req: Request) {
       await supabase.from('members').update({ referral_code: refCode }).eq('phone', data.phone);
     }
 
-    // Include Okoa creator ID if this member has an Okoa account
-    const { data: okoaCreator } = await supabase
-      .from('okoa_creators')
-      .select('id')
-      .eq('phone', data.phone)
-      .maybeSingle();
+    // Ensure MatchLab + Buy Me Soda accounts exist (lazy creation for existing members too)
+    await ensureMatchlabProfile(supabase, data.phone, data.full_name, data.avatar_url);
+    const okoaCreator = await ensureOkoaAccount(supabase, data.phone, data.full_name);
+    const okoaToken = okoaCreator ? await signOkoaToken(okoaCreator.id, okoaCreator.phone) : undefined;
 
     const token = await signMemberToken({
       phone: data.phone,
@@ -90,6 +79,18 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       token,
+      okoaToken,
+      okoaCreator: okoaCreator
+        ? {
+            id: okoaCreator.id,
+            full_name: okoaCreator.full_name,
+            username: okoaCreator.username,
+            email: okoaCreator.email || '',
+            phone: okoaCreator.phone,
+            avatar_url: okoaCreator.avatar_url || null,
+            has_password: Boolean(okoaCreator.password),
+          }
+        : null,
       user: {
         phone: data.phone,
         name: data.full_name,

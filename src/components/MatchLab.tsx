@@ -161,9 +161,9 @@ export function MatchLab({
 
   // Profile form state
   const [formName, setFormName] = useState(memberName || '');
-  const [formAge, setFormAge] = useState('24');
-  const [formGender, setFormGender] = useState<'male' | 'female' | 'other'>('male');
-  const [formLooking, setFormLooking] = useState<'male' | 'female' | 'any'>('female');
+  const [formAge, setFormAge] = useState('');
+  const [formGender, setFormGender] = useState<'male' | 'female' | 'other' | ''>('');
+  const [formLooking, setFormLooking] = useState<'male' | 'female' | 'any' | ''>('');
   const [formBio, setFormBio] = useState('');
   const [formCity, setFormCity] = useState('');
   const [formLat, setFormLat] = useState('');
@@ -214,9 +214,9 @@ export function MatchLab({
         if (data.profile) {
           setProfile(data.profile);
           setFormName(data.profile.display_name || memberName || '');
-          setFormAge(String(data.profile.age || 24));
-          setFormGender(data.profile.gender || 'male');
-          setFormLooking(data.profile.looking_for || 'female');
+          setFormAge(data.profile.age ? String(data.profile.age) : '');
+          setFormGender((data.profile.gender || '') as any);
+          setFormLooking((data.profile.looking_for || '') as any);
           setFormBio(data.profile.bio || '');
           setFormCity(data.profile.city || '');
           setFormLat(
@@ -232,6 +232,9 @@ export function MatchLab({
           setFormMinAge(String(data.profile.pref_min_age || 18));
           setFormMaxAge(String(data.profile.pref_max_age || 45));
           setFormMaxDist(String(data.profile.max_distance_km || 50));
+          if (!data.profile.age || !data.profile.gender || !data.profile.looking_for) {
+            setEditingProfile(true);
+          }
         }
         if (data.member) {
           if (data.member.name && !data.profile) setFormName(data.member.name);
@@ -398,11 +401,11 @@ export function MatchLab({
   const saveProfile = async () => {
     setError(null);
     setNotice(null);
-    const ageNum = parseInt(formAge, 10);
     if (!formName.trim() || formName.trim().length < 2) {
       return setError('Enter a display name (min 2 characters).');
     }
-    if (isNaN(ageNum) || ageNum < 18 || ageNum > 100) {
+    const ageNum = formAge.trim() ? parseInt(formAge, 10) : null;
+    if (ageNum !== null && (isNaN(ageNum) || ageNum < 18 || ageNum > 100)) {
       return setError('Age must be between 18 and 100.');
     }
     const minA = parseInt(formMinAge, 10) || 18;
@@ -420,8 +423,8 @@ export function MatchLab({
           phone: userPhone,
           display_name: formName.trim(),
           age: ageNum,
-          gender: formGender,
-          looking_for: formLooking,
+          gender: formGender || null,
+          looking_for: formLooking || null,
           bio: formBio.trim(),
           city: formCity.trim(),
           lat: formLat ? Number(formLat) : null,
@@ -924,6 +927,7 @@ export function MatchLab({
                 onChange={(e) => setFormGender(e.target.value as any)}
                 className="w-full bg-white/90 text-slate-900 rounded-xl px-3 py-2 text-sm font-bold"
               >
+                <option value="">Select...</option>
                 {GENDER_OPTIONS.map((g) => (
                   <option key={g.value} value={g.value}>
                     {g.label}
@@ -940,6 +944,7 @@ export function MatchLab({
                 onChange={(e) => setFormLooking(e.target.value as any)}
                 className="w-full bg-white/90 text-slate-900 rounded-xl px-3 py-2 text-sm font-bold"
               >
+                <option value="">Select...</option>
                 {LOOKING_OPTIONS.map((l) => (
                   <option key={l.value} value={l.value}>
                     {l.label}
@@ -1312,6 +1317,20 @@ export function MatchLab({
           )}
         </div>
       </div>
+
+      {(!profile.age || !profile.gender || !profile.looking_for) && (
+        <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 flex items-center justify-between gap-2">
+          <p className="text-[11px] font-bold text-amber-600 dark:text-amber-300">
+            Complete your profile (age, gender, looking for) to appear in Discover and start matching.
+          </p>
+          <button
+            onClick={() => setEditingProfile(true)}
+            className="px-3 py-1.5 bg-amber-500 text-slate-950 rounded-lg text-[10px] font-black shrink-0"
+          >
+            Complete
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 text-xs font-bold flex items-center gap-2">

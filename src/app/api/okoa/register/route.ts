@@ -41,6 +41,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Password must be at least 4 characters.' }, { status: 400 });
     }
 
+    // Auto-created account at GrowPesa signup — block duplicate registration for same phone
+    const altPhone = cleanPhone.startsWith('0')
+      ? '254' + cleanPhone.slice(1)
+      : cleanPhone.startsWith('254')
+      ? '0' + cleanPhone.slice(3)
+      : cleanPhone;
+
+    const { data: phoneExisting } = await supabase
+      .from('okoa_creators')
+      .select('id')
+      .in('phone', [cleanPhone, altPhone])
+      .maybeSingle();
+
+    if (phoneExisting) {
+      return NextResponse.json(
+        {
+          error:
+            'This phone already has a Buy Me Soda account. Open Buy Me Soda from your GrowPesa dashboard to set your login details.',
+        },
+        { status: 409 }
+      );
+    }
+
     const { data: existing } = await supabase
       .from('okoa_creators')
       .select('username')
@@ -80,6 +103,7 @@ export async function POST(req: Request) {
         email: data.email,
         phone: data.phone,
         avatar_url: data.avatar_url,
+        has_password: true,
       },
     });
   } catch (err: any) {
