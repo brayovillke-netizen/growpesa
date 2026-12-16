@@ -9,6 +9,7 @@ import {
   startCrashEngine, updateCrashEngine, stopCrashEngine,
   playCrashBoom, playCashout, playBetPlaced,
 } from '@/lib/sound';
+import { CashOutCelebration } from '@/components/CashOutCelebration';
 
 interface CrashRound {
   id: string;
@@ -49,7 +50,10 @@ interface CrashGameProps {
   formatMoney: (amount: number) => string;
   onBalanceChange: () => void;
   onOpenTopup?: () => void;
+  onMoveToSavings?: () => void;
 }
+
+const AUTO_PRESETS = [1.5, 2, 3, 5, 10];
 
 export function CrashGame({
   userPhone,
@@ -57,6 +61,7 @@ export function CrashGame({
   formatMoney,
   onBalanceChange,
   onOpenTopup,
+  onMoveToSavings,
 }: CrashGameProps) {
   const [round, setRound] = useState<CrashRound | null>(null);
   const [myBet, setMyBet] = useState<CrashBet | null>(null);
@@ -73,6 +78,12 @@ export function CrashGame({
   const [liveMult, setLiveMult] = useState(1.0);
   const [justCrashed, setJustCrashed] = useState(false);
   const [muted, setMutedState] = useState(false);
+
+  const [celebration, setCelebration] = useState<{
+    multiplier: number;
+    winAmount: number;
+    betAmount: number;
+  } | null>(null);
 
   const tickRef = useRef<number | null>(null);
   const pollRef = useRef<number | null>(null);
@@ -143,7 +154,6 @@ export function CrashGame({
     };
   }, [fetchState]);
 
-  // Smooth local animation ticker while RUNNING
   useEffect(() => {
     if (tickRef.current) {
       clearInterval(tickRef.current);
@@ -165,7 +175,6 @@ export function CrashGame({
     };
   }, [round?.id, round?.status, round?.startedAt, serverOffset]);
 
-  // ===== SOUND: engine start / stop / crash boom =====
   useEffect(() => {
     const prev = prevRoundStatusRef.current;
     const cur = round?.status || null;
@@ -195,7 +204,6 @@ export function CrashGame({
     };
   }, []);
 
-  // Auto-cashout check
   useEffect(() => {
     if (!round || round.status !== 'RUNNING') return;
     if (!myBet || myBet.status !== 'PLACED' || !myBet.autoCashout) return;
@@ -256,6 +264,7 @@ export function CrashGame({
 
   const handleCashout = async (isAuto = false) => {
     if (!round || round.status !== 'RUNNING' || !myBet || myBet.status !== 'PLACED' || cashingOut) return;
+    const betAmountAtCashout = myBet.betAmount;
     setCashingOut(true);
     setError(null);
     try {
@@ -272,6 +281,11 @@ export function CrashGame({
       setNotice(
         `${isAuto ? 'Auto ' : ''}Cashed out at ${Number(data.multiplier).toFixed(2)}x → +${formatMoney(data.payout)}`
       );
+      setCelebration({
+        multiplier: Number(data.multiplier),
+        winAmount: Number(data.payout),
+        betAmount: betAmountAtCashout,
+      });
       onBalanceChange();
       fetchState();
     } catch (e: any) {
@@ -281,7 +295,6 @@ export function CrashGame({
     }
   };
 
-  // ===== Animation Geometry =====
   const flightProgress = (() => {
     if (!round) return 0;
     if (round.status === 'CRASHED') return 1;
@@ -412,10 +425,8 @@ export function CrashGame({
               backgroundImage:
                 'linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)',
               backgroundSize: '38px 38px',
-              maskImage:
-                'radial-gradient(ellipse at 30% 80%, black 10%, transparent 75%)',
-              WebkitMaskImage:
-                'radial-gradient(ellipse at 30% 80%, black 10%, transparent 75%)',
+              maskImage: 'radial-gradient(ellipse at 30% 80%, black 10%, transparent 75%)',
+              WebkitMaskImage: 'radial-gradient(ellipse at 30% 80%, black 10%, transparent 75%)',
             }}
           />
 
@@ -469,9 +480,7 @@ export function CrashGame({
               >
                 <div
                   className={`absolute inset-0 rounded-full blur-xl ${
-                    round.status === 'CRASHED'
-                      ? 'bg-rose-500/60'
-                      : 'bg-orange-400/50'
+                    round.status === 'CRASHED' ? 'bg-rose-500/60' : 'bg-orange-400/50'
                   }`}
                 />
                 <svg
@@ -487,11 +496,7 @@ export function CrashGame({
                     strokeWidth="1.5"
                     strokeLinejoin="round"
                   />
-                  <path
-                    d="M20 26 L30 22 L28 30 L20 30 Z"
-                    fill="#f43f5e"
-                    opacity="0.9"
-                  />
+                  <path d="M20 26 L30 22 L28 30 L20 30 Z" fill="#f43f5e" opacity="0.9" />
                   <circle cx="46" cy="17" r="2" fill="#38bdf8" opacity="0.9" />
                   <path d="M10 24 L6 16 L14 20 Z" fill="#f43f5e" opacity="0.85" />
                 </svg>
@@ -597,6 +602,28 @@ export function CrashGame({
             </div>
           </div>
 
+          {/* Auto cashout preset chips */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[9px] font-black uppercase text-slate-400 mr-1">Quick auto:</span>
+            {AUTO_PRESETS.map((p) => {
+              const active = parseFloat(autoCashoutInput) === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setAutoCashoutInput(p.toString())}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition ${
+                    active
+                      ? 'bg-rose-600 text-white border-rose-500 shadow'
+                      : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-400'
+                  }`}
+                >
+                  {p}x
+                </button>
+              );
+            })}
+          </div>
+
           {!canAffordBet ? (
             <button
               onClick={() => onOpenTopup?.()}
@@ -658,6 +685,27 @@ export function CrashGame({
           </div>
         </div>
       )}
+
+      {/* CASH OUT CELEBRATION */}
+      <CashOutCelebration
+        show={!!celebration}
+        game="crash"
+        betAmount={celebration?.betAmount || 0}
+        multiplier={celebration?.multiplier || 0}
+        winAmount={celebration?.winAmount || 0}
+        walletBalance={gamblingBalance}
+        formatMoney={formatMoney}
+        onClose={() => setCelebration(null)}
+        onPlayAgain={() => setCelebration(null)}
+        onMoveToSavings={
+          onMoveToSavings
+            ? () => {
+                setCelebration(null);
+                onMoveToSavings();
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }
