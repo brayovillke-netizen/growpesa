@@ -1,6 +1,5 @@
 ﻿'use client';
 
-import { WinnersTicker } from '@/components/WinnersTicker';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import InstallPrompt from '@/components/InstallPrompt';
 import { PushNotificationManager } from '@/components/PushNotificationManager';
@@ -338,7 +337,6 @@ export default function DashboardPage() {
         localStorage.removeItem('growpesa_jwt');
         localStorage.removeItem('okoa_jwt');
         localStorage.removeItem('okoa_creator');
-        // Keep growpesa_bio_token / growpesa_bio_user so biometrics still works
         setMessage('Logged out due to 5 minutes inactivity.');
         setAuthMode('login');
       }
@@ -503,7 +501,6 @@ export default function DashboardPage() {
 
       setLedger(mappedQueue);
 
-      // ===== PACKAGES: fresh accrual after sweep, claim only on expiry =====
       const rebuiltSubs: ActiveSubscription[] = [];
       const today = new Date().toISOString().split('T')[0];
       PACKAGE_TIERS.forEach((tier) => {
@@ -616,7 +613,6 @@ export default function DashboardPage() {
     return () => clearInterval(interval);
   }, [user?.phone, syncFromServer]);
 
-  // ===== LOGIN (via /api/auth/login → returns JWT) =====
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -667,7 +663,6 @@ export default function DashboardPage() {
       if (data.okoaToken) localStorage.setItem('okoa_jwt', data.okoaToken);
       if (data.okoaCreator) localStorage.setItem('okoa_creator', JSON.stringify(data.okoaCreator));
 
-      // Save biometric backup token/user if biometrics are enabled or configured on this device
       const bioPhone = localStorage.getItem('growpesa_bio_phone');
       const bioId = localStorage.getItem('growpesa_biometric_id');
       if (bioEnabled || bioPhone === loggedInUser.phone || bioId) {
@@ -684,7 +679,6 @@ export default function DashboardPage() {
     }
   };
 
-  // ===== BIOMETRIC LOGIN (uses preserved growpesa_bio_token/growpesa_bio_user) =====
   const handleBiometricLogin = async () => {
     setAuthError(null);
     setLoading(true);
@@ -725,7 +719,6 @@ export default function DashboardPage() {
     }
   };
 
-  // ===== SIGNUP (via /api/auth/signup) =====
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -819,7 +812,6 @@ export default function DashboardPage() {
     localStorage.removeItem('growpesa_jwt');
     localStorage.removeItem('okoa_jwt');
     localStorage.removeItem('okoa_creator');
-    // Keep growpesa_bio_token / growpesa_bio_user / biometric ID so fingerprint login still works
   };
 
   const handleDeposit = async () => {
@@ -927,7 +919,6 @@ export default function DashboardPage() {
     await notifyAdmin('New Withdrawal 💸', `Withdrawal request from ${user?.phone} for KES ${grossAmt}`);
   };
 
-  // ===== PACKAGES: fresh accrual after sweep; claim only on expiry =====
   const handleSweepSub = async (tierId: number) => {
     const sub = activeSubscriptions.find((s) => s.tierId === tierId);
     const tier = PACKAGE_TIERS.find((t) => t.id === tierId);
@@ -1069,7 +1060,6 @@ export default function DashboardPage() {
   else if (completedLoans >= 2 && daysActive >= 60) { currentStage = 3; stageName = 'Trusted'; }
   else if (completedLoans >= 1 && daysActive >= 28) { currentStage = 2; stageName = 'Advanced'; }
 
-  // Option B: Auto Loan Limit (admin override via user.loan_limit > 0)
   const STAGE_MULTIPLIERS: Record<number, number> = { 1: 0.15, 2: 0.25, 3: 0.35, 4: 0.50 };
   const STAGE_CAPS: Record<number, number> = { 1: 1000, 2: 3000, 3: 8000, 4: 20000 };
   const autoLoanLimit = Math.floor((user?.total_deposited || 0) * (STAGE_MULTIPLIERS[currentStage] || 0.15));
@@ -1417,7 +1407,7 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* QUICK ACTIONS (5 tabs incl. Packages) */}
+          {/* QUICK ACTIONS */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
             <p className="text-xs font-black uppercase tracking-wider text-slate-500 mb-3">Quick Actions</p>
             <div className="grid grid-cols-5 gap-2 text-center">
@@ -1763,7 +1753,6 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* Convincing stage hint */}
           <div className="rounded-xl bg-gradient-to-br from-purple-500/15 to-pink-500/10 border border-purple-500/25 p-3.5 flex items-start gap-2.5">
             <Sparkles className="w-4 h-4 text-purple-500 shrink-0 mt-0.5" />
             <p className="text-[11px] font-bold text-purple-700 dark:text-purple-300 leading-relaxed">
@@ -1781,7 +1770,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* ===== OKOA (embedded) ===== */}
+      {/* ===== OKOA ===== */}
       {activeView === 'okoa' && (
         <OkoaModule
           memberPhone={user.phone}
@@ -1789,12 +1778,9 @@ export default function DashboardPage() {
         />
       )}
 
-      {/* ===== CASINO (tabbed: Crash / Mines / History) ===== */}
+      {/* ===== CASINO ===== */}
       {activeView === 'casino' && (
         <div className="space-y-4">
-          {/* Recent Winners ticker */}
-          <WinnersTicker formatMoney={formatMoney} />
-
           {/* Casino Balance Card */}
           <div className="rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 p-6 text-white space-y-4 shadow-lg">
             <div className="flex items-center justify-between">
@@ -1862,7 +1848,6 @@ export default function DashboardPage() {
             </button>
           </div>
 
-          {/* Active game / history */}
           {casinoTab === 'crash' && (
             <CrashGame
               userPhone={user.phone}
@@ -2039,6 +2024,34 @@ export default function DashboardPage() {
         />
       )}
 
+      {/* ALL ACTIVITY MODAL */}
+      {showAllActivity && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-sm p-5 space-y-3 max-h-[80vh] flex flex-col">
+            <div className="flex justify-between items-center">
+              <h3 className="font-black text-base">All Activity</h3>
+              <button onClick={() => setShowAllActivity(false)}><X className="w-5 h-5" /></button>
+            </div>
+            <div className="space-y-2 overflow-y-auto pr-1">
+              {displayLedger.map((item) => (
+                <div key={item.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
+                  <div className="max-w-[65%]">
+                    <p className="font-bold truncate">{item.type}</p>
+                    <p className="text-[9px] text-slate-400">{item.date} · {item.code.slice(0, 10)}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className={`font-black ${item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') || item.type.includes('Referral') || item.type.includes('Welcome') || item.type.includes('Bonus') ? 'text-emerald-500' : 'text-rose-500'}`}>
+                      {item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') || item.type.includes('Referral') || item.type.includes('Welcome') || item.type.includes('Bonus') ? '+' : '-'}{formatMoney(item.amount)}
+                    </p>
+                    <p className="text-[9px] font-bold text-slate-400">{item.status}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* AVATAR MODAL */}
       {showAvatarModal && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
@@ -2113,72 +2126,68 @@ export default function DashboardPage() {
               {bioSupported && (
                 <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-950 p-3 rounded-xl">
                   <span className="text-sm font-bold flex items-center gap-2"><Fingerprint className="w-4 h-4 text-sky-500" /> Biometric Login</span>
-                  <button onClick={async () => {
-                    if (bioEnabled) {
-                      disableBiometrics();
-                      setHasSavedBio(false);
-                      localStorage.removeItem('growpesa_bio_phone');
-                      localStorage.removeItem('growpesa_bio_token');
-                      localStorage.removeItem('growpesa_bio_user');
-                    } else {
-                      const ok = await enableBiometrics(user.phone);
-                      if (ok) {
-                        localStorage.setItem('growpesa_bio_phone', user.phone);
-                        const curJwt = localStorage.getItem('growpesa_jwt');
-                        const curUser = localStorage.getItem('growpesa_auth_user');
-                        if (curJwt) localStorage.setItem('growpesa_bio_token', curJwt);
-                        if (curUser) localStorage.setItem('growpesa_bio_user', curUser);
-                        setHasSavedBio(true);
-                        showToast('success', 'Biometrics enabled!');
+                  <button
+                    onClick={async () => {
+                      if (bioEnabled) {
+                        disableBiometrics();
+                        setHasSavedBio(false);
+                        localStorage.removeItem('growpesa_bio_phone');
+                        localStorage.removeItem('growpesa_bio_token');
+                        localStorage.removeItem('growpesa_bio_user');
+                      } else {
+                        const ok = await enableBiometrics(user.phone);
+                        if (ok) {
+                          localStorage.setItem('growpesa_bio_phone', user.phone);
+                          const curJwt = localStorage.getItem('growpesa_jwt');
+                          const curUser = localStorage.getItem('growpesa_auth_user');
+                          if (curJwt) localStorage.setItem('growpesa_bio_token', curJwt);
+                          if (curUser) localStorage.setItem('growpesa_bio_user', curUser);
+                          setHasSavedBio(true);
+                          showToast('success', 'Biometrics enabled!');
+                        }
                       }
-                    }
-                  }} className="text-[10px] font-bold px-2 py-1 rounded bg-slate-200 dark:bg-slate-800">{bioEnabled ? 'Active' : 'Setup'}</button>
+                    }}
+                    className={`text-[10px] font-bold px-2 py-1 rounded ${bioEnabled ? 'bg-rose-500/15 text-rose-500' : 'bg-emerald-500/15 text-emerald-500'}`}
+                  >
+                    {bioEnabled ? 'Disable' : 'Enable'}
+                  </button>
                 </div>
               )}
 
               <div className="bg-slate-100 dark:bg-slate-950 p-3 rounded-xl space-y-2">
-                <p className="text-xs font-bold flex items-center gap-2"><Shield className="w-4 h-4 text-amber-500" /> Change PIN</p>
-                <div className="flex gap-2">
-                  <input type={showNewPin ? 'text' : 'password'} maxLength={4} value={newPin} onChange={(e) => setNewPin(e.target.value)} placeholder="New 4-digit PIN" className="flex-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm text-center" />
-                  <button onClick={handleChangePin} className="px-3 bg-emerald-500 text-slate-950 font-bold rounded-lg text-xs">Save</button>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold flex items-center gap-2"><Lock className="w-4 h-4 text-amber-500" /> Change PIN</span>
+                  <button onClick={() => setShowNewPin(!showNewPin)} className="text-[10px] font-bold text-slate-500">
+                    {showNewPin ? 'Cancel' : 'Change'}
+                  </button>
                 </div>
+                {showNewPin && (
+                  <div className="space-y-2 pt-1">
+                    <input
+                      type="password"
+                      maxLength={4}
+                      value={newPin}
+                      onChange={(e) => setNewPin(e.target.value)}
+                      placeholder="New 4-digit PIN"
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-center tracking-widest"
+                    />
+                    <button onClick={handleChangePin} className="w-full py-2 bg-emerald-500 text-slate-950 font-black rounded-lg text-xs">
+                      Save New PIN
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <button onClick={handleLogout} className="w-full py-3 bg-rose-500/15 text-rose-500 font-bold rounded-xl text-sm flex items-center justify-center gap-2">
-                <LogOut className="w-4 h-4" /> Sign Out
+              <button
+                onClick={handleLogout}
+                className="w-full py-3 bg-rose-500/20 text-rose-500 font-black rounded-xl text-xs flex items-center justify-center gap-1.5"
+              >
+                <LogOut className="w-4 h-4" /> Log Out
               </button>
             </div>
           </div>
         </div>
       )}
-
-      {/* ALL ACTIVITY MODAL */}
-      {showAllActivity && (
-        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-sm flex flex-col h-[80vh]">
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center">
-              <h3 className="font-bold">All Transactions</h3>
-              <button onClick={() => setShowAllActivity(false)}><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-4 overflow-y-auto space-y-2 flex-1">
-              {displayLedger.map((item) => (
-                <div key={item.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
-                  <div>
-                    <p className="font-bold">{item.type}</p>
-                    <p className="text-[9px] text-slate-400">{item.date} · {item.code}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-black">{formatMoney(item.amount)}</p>
-                    <p className="text-[9px] text-slate-400">{item.status}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <PushNotificationManager userPhone={user.phone} />
     </div>
   );
 }
