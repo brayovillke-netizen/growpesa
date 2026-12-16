@@ -420,13 +420,11 @@ export function CrashGame({
           </div>
 
           <div
-            className="absolute inset-0 pointer-events-none"
+            className="absolute inset-0 pointer-events-none opacity-30"
             style={{
               backgroundImage:
                 'linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)',
               backgroundSize: '38px 38px',
-              maskImage: 'radial-gradient(ellipse at 30% 80%, black 10%, transparent 75%)',
-              WebkitMaskImage: 'radial-gradient(ellipse at 30% 80%, black 10%, transparent 75%)',
             }}
           />
 
@@ -466,7 +464,7 @@ export function CrashGame({
 
           {round && round.status !== 'WAITING' && (
             <div
-              className="absolute z-30 transition-all duration-150 ease-linear"
+              className="absolute z-30"
               style={{
                 left: `${planeLeftPct}%`,
                 bottom: `${planeBottomPct}%`,
@@ -479,8 +477,8 @@ export function CrashGame({
                 }`}
               >
                 <div
-                  className={`absolute inset-0 rounded-full blur-xl ${
-                    round.status === 'CRASHED' ? 'bg-rose-500/60' : 'bg-orange-400/50'
+                  className={`absolute inset-0 rounded-full opacity-40 scale-150 ${
+                    round.status === 'CRASHED' ? 'bg-rose-500' : 'bg-orange-400'
                   }`}
                 />
                 <svg

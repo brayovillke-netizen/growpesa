@@ -29,7 +29,6 @@ body {
 
 .animate-casino-fall {
   animation: casino-fall linear forwards;
-  will-change: transform, opacity;
 }
 
 @keyframes ticker-slide {
