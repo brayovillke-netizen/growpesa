@@ -1489,8 +1489,8 @@ export default function DashboardPage() {
                       <p className="text-[9px] text-slate-400">{item.date} · {item.code.slice(0, 10)}</p>
                     </div>
                     <div className="text-right">
-                      <p className={`font-black text-xs ${item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') || item.type.includes('Referral') ? 'text-emerald-500' : 'text-rose-500'}`}>
-                        {item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') || item.type.includes('Referral') ? '+' : '-'}{formatMoney(item.amount)}
+                      <p className={`font-black text-xs ${item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') || item.type.includes('Referral') || item.type.includes('Welcome') || item.type.includes('Bonus') ? 'text-emerald-500' : 'text-rose-500'}`}>
+                        {item.type.includes('Deposit') || item.type.includes('Sweep') || item.type.includes('Claim') || item.type.includes('Referral') || item.type.includes('Welcome') || item.type.includes('Bonus') ? '+' : '-'}{formatMoney(item.amount)}
                       </p>
                       <p className="text-[9px] font-bold text-slate-400">{item.status}</p>
                     </div>
