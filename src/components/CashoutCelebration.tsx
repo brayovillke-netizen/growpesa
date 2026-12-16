@@ -49,7 +49,6 @@ export function CashoutCelebration({
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // Auto-dismiss for other players' celebrations
   useEffect(() => {
     if (!show) return;
     const ms = autoCloseMs ?? (isMe ? 0 : 2600);
@@ -58,7 +57,6 @@ export function CashoutCelebration({
     return () => clearTimeout(t);
   }, [show, isMe, autoCloseMs]);
 
-  // Count-up for own cashout
   useEffect(() => {
     if (!show || !isMe) {
       setDisplayAmount(amount);
@@ -78,7 +76,7 @@ export function CashoutCelebration({
   }, [show, amount, isMe]);
 
   const pieces = useMemo(() => {
-    const count = isMe ? 24 : 14;
+    const count = isMe ? 18 : 10;
     return Array.from({ length: count }).map((_, i) => {
       const angle = (i / count) * Math.PI * 2;
       const dist = 60 + (i % 5) * 22;
@@ -102,7 +100,6 @@ export function CashoutCelebration({
       ? 'big'
       : 'normal';
 
-  // ===== OTHER PLAYER: non-blocking top banner + burst =====
   if (!isMe) {
     return (
       <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[115] pointer-events-none w-[92%] max-w-xs">
@@ -128,11 +125,10 @@ export function CashoutCelebration({
             ))}
           </div>
 
-          <div className="relative rounded-2xl bg-emerald-600 text-white px-3.5 py-2.5 shadow-lg border border-emerald-400 flex items-center gap-2">
+          <div className="relative rounded-2xl bg-emerald-600 text-white px-3.5 py-2.5 border border-emerald-400 flex items-center gap-2">
             <Trophy className="w-4 h-4 shrink-0" />
             <p className="text-xs font-black truncate">
-              {playerName} cashed out KES {Number(amount).toLocaleString()}
-              {multiplier ? ` @ ${Number(multiplier).toFixed(2)}x` : ''} 🎉
+              🎉 {playerName} just won KES {Number(amount).toLocaleString()} on Crash 🚀
             </p>
           </div>
         </div>
@@ -140,12 +136,11 @@ export function CashoutCelebration({
     );
   }
 
-  // ===== OWN CASHOUT: center modal, no backdrop-blur =====
   return (
-    <div className="fixed inset-0 z-[120] bg-black/80 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[120] bg-slate-950 flex items-center justify-center p-4">
       <style>{CONFETTI_CSS}</style>
       <div
-        className="relative w-full max-w-xs rounded-3xl bg-slate-900 border border-emerald-500/40 p-5 text-center text-white shadow-2xl"
+        className="relative w-full max-w-xs rounded-3xl bg-slate-900 border border-emerald-600 p-5 text-center text-white"
         style={{ animation: 'gpPopIn 0.18s ease-out both' }}
       >
         <button
@@ -182,7 +177,7 @@ export function CashoutCelebration({
                 ? 'bg-amber-400 text-slate-950'
                 : tier === 'big'
                 ? 'bg-emerald-500 text-slate-950'
-                : 'bg-emerald-500/20 text-emerald-400'
+                : 'bg-emerald-900 text-emerald-300'
             }`}
           >
             {tier === 'legendary' ? (

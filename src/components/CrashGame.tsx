@@ -53,6 +53,7 @@ interface HistoryItem {
 
 interface RoundCashout {
   id: string;
+  roundId?: string;
   playerName: string;
   payout: number;
   multiplier: number;
@@ -68,7 +69,6 @@ interface CrashGameProps {
   onOpenTopup?: () => void;
 }
 
-// Deterministic starfield — no Math.random() in render
 const CRASH_STARS = [
   { l: 8, t: 18, s: 1.5, o: 0.35 },
   { l: 22, t: 42, s: 1.0, o: 0.3 },
@@ -110,6 +110,7 @@ export function CrashGame({
   const [showBetModal, setShowBetModal] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
+  const [celebrationQueue, setCelebrationQueue] = useState<RoundCashout[]>([]);
   const [celebration, setCelebration] = useState<{
     id: string;
     playerName: string;
@@ -124,7 +125,7 @@ export function CrashGame({
   const lastStatusRef = useRef<string | null>(null);
   const prevStatusRef = useRef<string | null>(null);
   const seenCashoutsRef = useRef<Set<string>>(new Set());
-  const roundInitRef = useRef<string | null>(null);
+  const cashoutsInitRef = useRef(false);
 
   useEffect(() => {
     setMutedState(isSoundMuted());
@@ -171,24 +172,20 @@ export function CrashGame({
         : [];
       setRoundCashouts(cashouts);
 
-      const currentRoundId: string | null = data.round?.id || null;
-      if (currentRoundId !== roundInitRef.current) {
-        roundInitRef.current = currentRoundId;
-        seenCashoutsRef.current = new Set(cashouts.map((c) => String(c.id)));
+      if (!cashoutsInitRef.current) {
+        cashoutsInitRef.current = true;
+        for (const c of cashouts) seenCashoutsRef.current.add(String(c.id));
       } else {
+        const fresh: RoundCashout[] = [];
         for (const c of cashouts) {
           const cid = String(c.id);
           if (!seenCashoutsRef.current.has(cid)) {
             seenCashoutsRef.current.add(cid);
-            setCelebration({
-              id: cid,
-              playerName: c.isMe ? 'You' : c.playerName || 'Player',
-              payout: Number(c.payout) || 0,
-              multiplier: Number(c.multiplier) || 1,
-              isMe: !!c.isMe,
-            });
-            playCashout();
+            fresh.push(c);
           }
+        }
+        if (fresh.length > 0) {
+          setCelebrationQueue((prev) => [...prev, ...fresh]);
         }
       }
 
@@ -214,6 +211,22 @@ export function CrashGame({
       if (pollRef.current) clearInterval(pollRef.current);
     };
   }, [fetchState]);
+
+  // Pick next queued celebration
+  useEffect(() => {
+    if (celebration) return;
+    if (celebrationQueue.length === 0) return;
+    const [next, ...rest] = celebrationQueue;
+    setCelebrationQueue(rest);
+    setCelebration({
+      id: String(next.id),
+      playerName: next.isMe ? 'You' : next.playerName || 'Player',
+      payout: Number(next.payout) || 0,
+      multiplier: Number(next.multiplier) || 1,
+      isMe: !!next.isMe,
+    });
+    playCashout();
+  }, [celebration, celebrationQueue]);
 
   // Local multiplier ticker while RUNNING
   useEffect(() => {
@@ -357,17 +370,18 @@ export function CrashGame({
         throw new Error(data.error || 'Cashout failed');
       }
 
-      // Mark own cashout as seen so poll doesn't double-trigger
       const ownId = String(myBet.id);
       seenCashoutsRef.current.add(ownId);
-      setCelebration({
-        id: ownId,
-        playerName: 'You',
-        payout: Number(data.payout) || 0,
-        multiplier: Number(data.multiplier) || 1,
-        isMe: true,
-      });
-      playCashout();
+      setCelebrationQueue((prev) => [
+        {
+          id: ownId,
+          playerName: 'You',
+          payout: Number(data.payout) || 0,
+          multiplier: Number(data.multiplier) || 1,
+          isMe: true,
+        },
+        ...prev,
+      ]);
 
       setNotice(
         `${isAuto ? 'Auto ' : ''}Cashed out at ${Number(data.multiplier).toFixed(2)}x → +${formatMoney(
@@ -383,7 +397,6 @@ export function CrashGame({
     }
   };
 
-  // Animation geometry
   const flightProgress = (() => {
     if (!round) return 0;
     if (round.status === 'CRASHED') return 1;
@@ -397,10 +410,10 @@ export function CrashGame({
   const planeBottomPct = 12 + flightProgress * 68;
   const planeRotate = -flightProgress * 22;
 
-  const statusColors = {
-    WAITING: 'from-slate-900 via-indigo-950 to-slate-950 border-indigo-700/40',
-    RUNNING: 'from-slate-900 via-emerald-950 to-slate-950 border-emerald-600/50',
-    CRASHED: 'from-slate-900 via-rose-950 to-black border-rose-700/60',
+  const statusBorder = {
+    WAITING: 'border-indigo-700/40',
+    RUNNING: 'border-emerald-600/50',
+    CRASHED: 'border-rose-700/60',
   } as const;
 
   const banner = (() => {
@@ -462,9 +475,8 @@ export function CrashGame({
 
   return (
     <div className="space-y-3">
-      {/* AVIATOR PANEL */}
       <div
-        className={`rounded-2xl bg-gradient-to-br ${statusColors[round?.status || 'WAITING']} border shadow-lg text-white overflow-hidden`}
+        className={`rounded-2xl bg-slate-950 ${statusBorder[round?.status || 'WAITING']} border text-white overflow-hidden`}
       >
         <div className="flex items-center justify-between px-4 pt-3 pb-2 z-20 relative">
           <div className="flex items-center gap-2">
@@ -482,7 +494,7 @@ export function CrashGame({
             <button
               type="button"
               onClick={toggleMute}
-              className="p-1.5 rounded-lg bg-black/30 border border-white/15 text-white/80 hover:text-white"
+              className="p-1.5 rounded-lg bg-slate-900 border border-white/15 text-white/80 hover:text-white"
               title={muted ? 'Unmute sounds' : 'Mute sounds'}
             >
               {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
@@ -490,12 +502,10 @@ export function CrashGame({
           </div>
         </div>
 
-        {/* SKY — replaced by flat block while keyboard/modal open to prevent Android GPU banding */}
         {hideHeavySky ? (
           <div className="h-48 w-full bg-slate-950" />
         ) : (
           <div className="relative h-48 w-full overflow-hidden">
-            {/* deterministic stars */}
             <div className="absolute inset-0 pointer-events-none">
               {CRASH_STARS.map((st, i) => (
                 <span
@@ -512,7 +522,6 @@ export function CrashGame({
               ))}
             </div>
 
-            {/* trail (no non-scaling-stroke / no heavy filters) */}
             <svg
               className="absolute inset-0 w-full h-full pointer-events-none"
               viewBox="0 0 100 100"
@@ -532,10 +541,9 @@ export function CrashGame({
               )}
             </svg>
 
-            {/* Plane */}
             {round && round.status !== 'WAITING' && (
               <div
-                className="absolute z-30 will-change-transform"
+                className="absolute z-30"
                 style={{
                   left: `${planeLeftPct}%`,
                   bottom: `${planeBottomPct}%`,
@@ -563,24 +571,21 @@ export function CrashGame({
 
             {round?.status === 'CRASHED' && justCrashed && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-20 h-20 rounded-full border-4 border-rose-500/50" />
+                <div className="w-20 h-20 rounded-full border-4 border-rose-500" />
               </div>
             )}
-
-            <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
           </div>
         )}
 
-        {/* Live cashouts strip (all players) */}
         {roundCashouts.length > 0 && (
-          <div className="px-3 py-2 bg-black/35 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto">
+          <div className="px-3 py-2 bg-slate-900 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto">
             <span className="text-[9px] font-black uppercase text-emerald-300 shrink-0">
               Live
             </span>
             {roundCashouts.slice(-6).map((c) => (
               <span
                 key={c.id}
-                className="text-[9px] font-bold bg-emerald-500/20 text-emerald-200 px-2 py-0.5 rounded-full whitespace-nowrap"
+                className="text-[9px] font-bold bg-emerald-900 text-emerald-200 px-2 py-0.5 rounded-full whitespace-nowrap"
               >
                 {c.isMe ? 'You' : c.playerName} +KES {Number(c.payout).toFixed(0)} @{' '}
                 {Number(c.multiplier).toFixed(2)}x
@@ -590,7 +595,7 @@ export function CrashGame({
         )}
 
         {round?.status === 'CRASHED' && round.serverSeed && (
-          <div className="px-4 py-2 bg-black/50 border-t border-white/10 flex items-center justify-between text-[9px] text-white/50">
+          <div className="px-4 py-2 bg-slate-900 border-t border-white/10 flex items-center justify-between text-[9px] text-white/50">
             <span className="font-mono truncate max-w-[65%]">
               Seed: {round.serverSeed.slice(0, 20)}…
             </span>
@@ -601,7 +606,7 @@ export function CrashGame({
         )}
 
         {myBet && (
-          <div className="px-4 py-3 bg-black/45 border-t border-white/10 flex justify-between items-center">
+          <div className="px-4 py-3 bg-slate-900 border-t border-white/10 flex justify-between items-center">
             <div>
               <p className="text-[9px] font-black uppercase text-white/50">My Bet</p>
               <p className="font-black text-sm">{formatMoney(myBet.betAmount)}</p>
@@ -634,7 +639,6 @@ export function CrashGame({
         </div>
       )}
 
-      {/* WAITING & no bet: compact summary -> opens modal */}
       {round?.status === 'WAITING' && !myBet && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
           <div className="flex justify-between items-center">
@@ -671,7 +675,7 @@ export function CrashGame({
           ) : (
             <button
               onClick={openBetModal}
-              className="w-full py-3 bg-gradient-to-r from-rose-600 to-orange-600 text-white font-black rounded-xl text-sm flex items-center justify-center gap-2"
+              className="w-full py-3 bg-rose-600 text-white font-black rounded-xl text-sm flex items-center justify-center gap-2"
             >
               <Pencil className="w-4 h-4" /> Set Bet & Auto Cashout
             </button>
@@ -683,7 +687,7 @@ export function CrashGame({
         <button
           onClick={() => handleCashout(false)}
           disabled={cashingOut}
-          className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black rounded-2xl text-base shadow-md disabled:opacity-50 flex items-center justify-center gap-2"
+          className="w-full py-4 bg-emerald-600 text-white font-black rounded-2xl text-base disabled:opacity-50 flex items-center justify-center gap-2"
         >
           <TrendingUp className="w-5 h-5" />
           {cashingOut
@@ -699,9 +703,8 @@ export function CrashGame({
         </div>
       )}
 
-      {/* BET MODAL — solid background, no blur, body scroll locked */}
       {showBetModal && round?.status === 'WAITING' && (
-        <div className="fixed inset-0 z-[130] bg-slate-950/95 flex items-end sm:items-center justify-center p-4">
+        <div className="fixed inset-0 z-[130] bg-slate-950 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-black text-white text-base">Place Bet</h3>
@@ -783,7 +786,7 @@ export function CrashGame({
             <button
               onClick={placeBet}
               disabled={placing}
-              className="w-full py-3.5 bg-gradient-to-r from-rose-600 to-orange-600 text-white font-black rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+              className="w-full py-3.5 bg-rose-600 text-white font-black rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <PlusCircle className="w-4 h-4" />
               {placing ? 'Placing bet...' : `Place Bet (KES ${parseFloat(betInput) || 0})`}
@@ -814,7 +817,6 @@ export function CrashGame({
         </div>
       )}
 
-      {/* GLOBAL + OWN CASHOUT CELEBRATION */}
       <CashoutCelebration
         show={!!celebration}
         amount={celebration?.payout || 0}
