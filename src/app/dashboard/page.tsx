@@ -1437,12 +1437,15 @@ export default function DashboardPage() {
                 <span className="text-[9px] font-bold">Loans</span>
               </button>
               <button onClick={() => setActiveView('packages')} className="flex flex-col items-center gap-1.5 relative">
+                <span className="absolute -top-2 -right-1.5 text-[7px] font-black bg-pink-600 text-white px-1.5 py-0.5 rounded-full shadow z-10">
+                  New
+                </span>
                 <div className="w-10 h-10 rounded-2xl bg-pink-500/15 text-pink-500 flex items-center justify-center">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <span className="text-[9px] font-bold">Packages</span>
                 {activeSubscriptions.length > 0 && (
-                  <span className="absolute -top-1 -right-0.5 bg-pink-500 text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center">
+                  <span className="absolute -bottom-1 -right-0.5 bg-pink-500 text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center">
                     {activeSubscriptions.length}
                   </span>
                 )}
@@ -1458,12 +1461,18 @@ export default function DashboardPage() {
                 <p className="text-xs font-black">Buy Me Soda</p>
                 <p className="text-[9px] text-indigo-200 mt-0.5">Creator Tips</p>
               </button>
-              <button onClick={() => setActiveView('casino')} className="p-3 rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 text-white text-left shadow-md">
+              <button onClick={() => setActiveView('casino')} className="relative p-3 rounded-2xl bg-gradient-to-br from-rose-600 to-orange-600 text-white text-left shadow-md">
+                <span className="absolute top-1.5 right-1.5 text-[8px] font-black bg-white text-rose-600 px-1.5 py-0.5 rounded-full shadow">
+                  New
+                </span>
                 <Gamepad2 className="w-5 h-5 mb-2" />
                 <p className="text-xs font-black">Casino</p>
                 <p className="text-[9px] text-rose-200 mt-0.5">Crash & Mines</p>
               </button>
-              <button onClick={() => setActiveView('matchlab')} className="p-3 rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 text-white text-left shadow-md">
+              <button onClick={() => setActiveView('matchlab')} className="relative p-3 rounded-2xl bg-gradient-to-br from-pink-600 to-rose-500 text-white text-left shadow-md">
+                <span className="absolute top-1.5 right-1.5 text-[8px] font-black bg-white text-pink-600 px-1.5 py-0.5 rounded-full shadow">
+                  New
+                </span>
                 <Heart className="w-5 h-5 mb-2" />
                 <p className="text-xs font-black">MatchLab</p>
                 <p className="text-[9px] text-pink-200 mt-0.5">Dating</p>
