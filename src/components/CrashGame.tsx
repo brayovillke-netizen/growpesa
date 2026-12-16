@@ -338,10 +338,10 @@ export function CrashGame({
   const planeBottomPct = 12 + flightProgress * 68;
   const planeRotate = -flightProgress * 22;
 
-  const statusColors = {
-    WAITING: 'from-slate-900 via-indigo-950 to-slate-950 border-indigo-700/40',
-    RUNNING: 'from-slate-900 via-emerald-950 to-slate-950 border-emerald-600/50',
-    CRASHED: 'from-slate-900 via-rose-950 to-black border-rose-700/60',
+  const statusBorder = {
+    WAITING: 'border-indigo-700',
+    RUNNING: 'border-emerald-600',
+    CRASHED: 'border-rose-700',
   } as const;
 
   const banner = (() => {
@@ -403,9 +403,9 @@ export function CrashGame({
 
   return (
     <div className="space-y-3">
-      {/* AVIATOR PANEL */}
+      {/* AVIATOR PANEL — flat bg, no shadow, no gradient */}
       <div
-        className={`rounded-2xl bg-gradient-to-br ${statusColors[round?.status || 'WAITING']} border shadow-lg text-white overflow-hidden`}
+        className={`rounded-2xl bg-slate-950 ${statusBorder[round?.status || 'WAITING']} border text-white overflow-hidden`}
       >
         <div className="flex items-center justify-between px-4 pt-3 pb-2 z-20 relative">
           <div className="flex items-center gap-2">
@@ -431,7 +431,7 @@ export function CrashGame({
           </div>
         </div>
 
-        {/* SKY — replaced by flat block while keyboard/modal open */}
+        {/* SKY — flat slate-950 while keyboard/modal open */}
         {hideHeavySky ? (
           <div className="h-48 w-full bg-slate-950" />
         ) : (
@@ -465,7 +465,7 @@ export function CrashGame({
                     planeLeftPct
                   } ${100 - planeBottomPct}`}
                   fill="none"
-                  stroke="rgba(244,63,94,0.75)"
+                  stroke="rgb(244,63,94)"
                   strokeWidth="1"
                   strokeDasharray="3 3"
                   strokeLinecap="round"
@@ -476,7 +476,7 @@ export function CrashGame({
             {/* Plane */}
             {round && round.status !== 'WAITING' && (
               <div
-                className="absolute z-30 will-change-transform"
+                className="absolute z-30"
                 style={{
                   left: `${planeLeftPct}%`,
                   bottom: `${planeBottomPct}%`,
@@ -504,11 +504,9 @@ export function CrashGame({
 
             {round?.status === 'CRASHED' && justCrashed && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-20 h-20 rounded-full border-4 border-rose-500/50" />
+                <div className="w-20 h-20 rounded-full border-4 border-rose-500" />
               </div>
             )}
-
-            <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
           </div>
         )}
 
@@ -557,7 +555,7 @@ export function CrashGame({
         </div>
       )}
 
-      {/* WAITING & no bet: compact summary -> opens modal */}
+      {/* WAITING & no bet */}
       {round?.status === 'WAITING' && !myBet && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
           <div className="flex justify-between items-center">
@@ -594,7 +592,7 @@ export function CrashGame({
           ) : (
             <button
               onClick={openBetModal}
-              className="w-full py-3 bg-gradient-to-r from-rose-600 to-orange-600 text-white font-black rounded-xl text-sm flex items-center justify-center gap-2"
+              className="w-full py-3 bg-rose-600 text-white font-black rounded-xl text-sm flex items-center justify-center gap-2"
             >
               <Pencil className="w-4 h-4" /> Set Bet & Auto Cashout
             </button>
@@ -606,7 +604,7 @@ export function CrashGame({
         <button
           onClick={() => handleCashout(false)}
           disabled={cashingOut}
-          className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black rounded-2xl text-base shadow-md disabled:opacity-50 flex items-center justify-center gap-2"
+          className="w-full py-4 bg-emerald-600 text-white font-black rounded-2xl text-base disabled:opacity-50 flex items-center justify-center gap-2"
         >
           <TrendingUp className="w-5 h-5" />
           {cashingOut
@@ -622,9 +620,9 @@ export function CrashGame({
         </div>
       )}
 
-      {/* BET MODAL — solid background, no blur, body scroll locked */}
+      {/* BET MODAL — solid background, no blur */}
       {showBetModal && round?.status === 'WAITING' && (
-        <div className="fixed inset-0 z-[130] bg-slate-950/95 flex items-end sm:items-center justify-center p-4">
+        <div className="fixed inset-0 z-[130] bg-slate-950 flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-black text-white text-base">Place Bet</h3>
@@ -706,7 +704,7 @@ export function CrashGame({
             <button
               onClick={placeBet}
               disabled={placing}
-              className="w-full py-3.5 bg-gradient-to-r from-rose-600 to-orange-600 text-white font-black rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+              className="w-full py-3.5 bg-rose-600 text-white font-black rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <PlusCircle className="w-4 h-4" />
               {placing ? 'Placing bet...' : `Place Bet (KES ${parseFloat(betInput) || 0})`}
