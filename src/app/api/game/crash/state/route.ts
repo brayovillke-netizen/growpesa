@@ -19,12 +19,6 @@ function normalizePhone(raw: string): string {
   return p;
 }
 
-function maskPhone(raw: string): string {
-  const p = normalizePhone(raw);
-  if (p.length >= 7) return `${p.slice(0, 4)}***${p.slice(-3)}`;
-  return 'Player';
-}
-
 function elapsedMsToMultiplierSafe(elapsedMs: number): number {
   if (elapsedMs <= 0) return 1.0;
   const growthRate = 0.065;
@@ -45,6 +39,7 @@ export async function GET(req: Request) {
 
     const now = Date.now();
 
+    // 1. Active round
     const { data: activeRound } = await supabase
       .from('crash_rounds')
       .select('*')
@@ -55,6 +50,7 @@ export async function GET(req: Request) {
 
     let currentRound = activeRound;
 
+    // 2. WAITING → RUNNING
     if (currentRound && currentRound.status === 'WAITING') {
       const startMs = new Date(currentRound.start_at).getTime();
       if (now - startMs >= CRASH_WAITING_MS) {
@@ -70,6 +66,7 @@ export async function GET(req: Request) {
       }
     }
 
+    // 3. RUNNING → CRASHED + settle busted bets
     if (currentRound && currentRound.status === 'RUNNING') {
       const startedMs = new Date(currentRound.started_at).getTime();
       const durationMs = crashPointToDurationMs(Number(currentRound.crash_point));
@@ -95,6 +92,7 @@ export async function GET(req: Request) {
       }
     }
 
+    // 4. Create next WAITING round after cooldown
     if (
       !currentRound ||
       (currentRound.status === 'CRASHED' &&
@@ -119,6 +117,7 @@ export async function GET(req: Request) {
       if (newRound) currentRound = newRound;
     }
 
+    // 5. Compose round state
     let liveMultiplier = 1.0;
     let currentRoundOut: any = null;
 
@@ -169,6 +168,7 @@ export async function GET(req: Request) {
       }
     }
 
+    // 6. Caller bet
     let myBet: any = null;
     if (phone && currentRound) {
       const altPhone = phone.startsWith('0')
@@ -198,70 +198,7 @@ export async function GET(req: Request) {
       }
     }
 
-    // Recent cashouts across last 15 min (so celebrations keep popping even between rounds)
-    let roundCashouts: any[] = [];
-    {
-      const sinceIso = new Date(now - 15 * 60 * 1000).toISOString();
-
-      const { data: cashoutsData } = await supabase
-        .from('crash_bets')
-        .select('id, round_id, phone, bet_amount, cashout_multiplier, payout, ended_at')
-        .eq('status', 'CASHED_OUT')
-        .not('ended_at', 'is', null)
-        .gte('ended_at', sinceIso)
-        .order('ended_at', { ascending: false })
-        .limit(30);
-
-      const orderedCashouts = (cashoutsData || []).slice().reverse();
-
-      if (orderedCashouts.length > 0) {
-        const uniquePhones = Array.from(
-          new Set(orderedCashouts.map((b: any) => normalizePhone(b.phone)).filter(Boolean))
-        );
-
-        const nameByLast9: Record<string, string> = {};
-        if (uniquePhones.length > 0) {
-          const orParts: string[] = [];
-          uniquePhones.slice(0, 40).forEach((p) => {
-            const alt = p.startsWith('0')
-              ? '254' + p.slice(1)
-              : p.startsWith('254')
-              ? '0' + p.slice(3)
-              : p;
-            orParts.push(`phone.eq.${p}`);
-            if (alt !== p) orParts.push(`phone.eq.${alt}`);
-          });
-
-          const { data: mems } = await supabase
-            .from('members')
-            .select('phone, full_name')
-            .or(orParts.join(','));
-
-          (mems || []).forEach((m: any) => {
-            const k = normalizePhone(m.phone).slice(-9);
-            if (m.full_name) nameByLast9[k] = m.full_name;
-          });
-        }
-
-        roundCashouts = orderedCashouts.map((b: any) => {
-          const bp = normalizePhone(b.phone);
-          const nm = nameByLast9[bp.slice(-9)] || '';
-          const isMe = !!phone && bp === phone;
-          const masked = maskPhone(bp);
-          return {
-            id: String(b.id),
-            roundId: String(b.round_id || ''),
-            playerName: isMe ? 'You' : masked,
-            realName: nm || masked,
-            payout: Number(b.payout) || 0,
-            multiplier: Number(b.cashout_multiplier) || 1,
-            isMe,
-            endedAt: b.ended_at,
-          };
-        });
-      }
-    }
-
+    // 7. History
     const { data: history } = await supabase
       .from('crash_rounds')
       .select('round_number, crash_point, crashed_at')
@@ -280,7 +217,6 @@ export async function GET(req: Request) {
       round: currentRoundOut,
       myBet,
       history: historyOut,
-      roundCashouts,
       serverNow: now,
     });
   } catch (err: any) {
