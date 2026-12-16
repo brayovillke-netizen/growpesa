@@ -55,8 +55,8 @@ export function CashOutCelebration({
       if (progress >= 1) clearInterval(timer);
     }, 16);
 
-    // Confetti particles
-    const count = tier === 'legendary' ? 55 : tier === 'big' ? 38 : 22;
+    // Confetti particles — capped at 28 (GPU-safe on mobile)
+    const count = tier === 'legendary' ? 28 : tier === 'big' ? 22 : 14;
     const emojis = ['🎉', '💰', '✨', '💎', '🏆', '🔥', '🪙'];
     const particles = Array.from({ length: count }, (_, i) => ({
       id: i,
@@ -97,21 +97,22 @@ export function CashOutCelebration({
 
   return (
     <div
-      className="fixed inset-0 z-[200] bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[200] bg-black/90 flex items-center justify-center p-4"
       onClick={onClose}
     >
-      {/* Confetti layer */}
+      {/* Confetti layer — transform-only animation, no blur/filter */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {confetti.map((c) => (
           <span
             key={c.id}
-            className="absolute animate-casino-fall"
+            className="absolute animate-casino-fall select-none"
             style={{
               left: `${c.left}%`,
               fontSize: `${c.size}px`,
               animationDelay: `${c.delay}s`,
               animationDuration: `${c.duration}s`,
               top: 0,
+              lineHeight: 1,
             }}
           >
             {c.emoji}
@@ -126,29 +127,29 @@ export function CashOutCelebration({
       >
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 p-1.5 bg-black/25 hover:bg-black/40 rounded-full text-white transition"
+          className="absolute top-3 right-3 p-1.5 bg-black/25 rounded-full text-white"
           aria-label="Close"
         >
           <X className="w-4 h-4" />
         </button>
 
-        {/* Tier badge */}
-        <div className="text-6xl mb-2 animate-bounce">{tierEmoji}</div>
+        {/* Tier badge — static, no bounce on large emoji */}
+        <div className="text-6xl mb-2 leading-none">{tierEmoji}</div>
         <p className="text-[11px] font-black uppercase tracking-widest text-white/85 mb-1">
           {tierText}
         </p>
 
-        {/* Multiplier */}
-        <h2 className="text-5xl font-black text-white tracking-tight leading-none drop-shadow-lg">
+        {/* Multiplier — no drop-shadow filter */}
+        <h2 className="text-5xl font-black text-white tracking-tight leading-none">
           {multiplier.toFixed(2)}x
         </h2>
 
-        {/* Win amount */}
+        {/* Win amount — no drop-shadow filter */}
         <div className="mt-5 bg-black/25 rounded-2xl p-4 border border-white/10">
           <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">
             {gameLabel}
           </p>
-          <p className="text-4xl font-black text-white mt-1 tabular-nums drop-shadow">
+          <p className="text-4xl font-black text-white mt-1 tabular-nums">
             +{formatMoney(displayAmount)}
           </p>
           <p className="text-[11px] font-bold text-white/75 mt-1">
@@ -179,7 +180,7 @@ export function CashOutCelebration({
             </p>
             <button
               onClick={onMoveToSavings}
-              className="w-full py-2 bg-white text-emerald-700 font-black rounded-xl text-xs flex items-center justify-center gap-1 shadow active:scale-[0.98] transition"
+              className="w-full py-2 bg-white text-emerald-700 font-black rounded-xl text-xs flex items-center justify-center gap-1 shadow"
             >
               Move to Vault <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -189,7 +190,7 @@ export function CashOutCelebration({
         {/* Play Again */}
         <button
           onClick={onPlayAgain}
-          className="mt-3 w-full py-3 bg-black/35 hover:bg-black/50 text-white font-black rounded-xl text-sm transition active:scale-[0.98]"
+          className="mt-3 w-full py-3 bg-black/35 text-white font-black rounded-xl text-sm"
         >
           Play Again 🔥
         </button>

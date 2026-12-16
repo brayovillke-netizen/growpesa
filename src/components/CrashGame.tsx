@@ -55,6 +55,14 @@ interface CrashGameProps {
 
 const AUTO_PRESETS = [1.5, 2, 3, 5, 10];
 
+// Static stars — computed once, NEVER regenerated on render
+const STARS = Array.from({ length: 24 }, (_, i) => ({
+  size: (i % 2) + 1,
+  left: `${(i * 37) % 100}%`,
+  top: `${(i * 53) % 100}%`,
+  opacity: 0.25 + ((i * 17) % 45) / 100,
+}));
+
 export function CrashGame({
   userPhone,
   gamblingBalance,
@@ -323,7 +331,7 @@ export function CrashGame({
           <p className="text-[10px] font-black uppercase tracking-widest text-indigo-300">
             Next round starts in
           </p>
-          <p className="text-5xl font-black text-amber-400 drop-shadow-[0_0_14px_rgba(251,191,36,0.6)] tabular-nums">
+          <p className="text-5xl font-black text-amber-400 tabular-nums">
             {secs}s
           </p>
           <p className="text-[10px] text-indigo-200/80">Place your bets now</p>
@@ -336,7 +344,7 @@ export function CrashGame({
           <p className="text-[10px] font-black uppercase tracking-widest text-emerald-300">
             Flying
           </p>
-          <p className="text-6xl font-black text-white drop-shadow-[0_0_18px_rgba(16,185,129,0.75)] tabular-nums">
+          <p className="text-6xl font-black text-white tabular-nums">
             {liveMult.toFixed(2)}x
           </p>
         </div>
@@ -347,7 +355,7 @@ export function CrashGame({
         <p className="text-[10px] font-black uppercase tracking-widest text-rose-300">
           Flew away at
         </p>
-        <p className="text-6xl font-black text-rose-400 drop-shadow-[0_0_18px_rgba(244,63,94,0.7)] tabular-nums">
+        <p className="text-6xl font-black text-rose-400 tabular-nums">
           {Number(round.crashPoint || liveMult).toFixed(2)}x
         </p>
         <p className="text-[10px] text-rose-200/70">
@@ -403,24 +411,26 @@ export function CrashGame({
         </div>
 
         <div className="relative h-56 w-full overflow-hidden">
-          <div className="absolute inset-0 opacity-40 pointer-events-none">
-            {Array.from({ length: 28 }).map((_, i) => (
+          {/* Static stars */}
+          <div className="absolute inset-0 pointer-events-none">
+            {STARS.map((s, i) => (
               <span
                 key={i}
                 className="absolute bg-white rounded-full"
                 style={{
-                  width: `${Math.random() * 2 + 1}px`,
-                  height: `${Math.random() * 2 + 1}px`,
-                  left: `${(i * 37) % 100}%`,
-                  top: `${(i * 53) % 100}%`,
-                  opacity: 0.3 + ((i * 17) % 50) / 100,
+                  width: `${s.size}px`,
+                  height: `${s.size}px`,
+                  left: s.left,
+                  top: s.top,
+                  opacity: s.opacity,
                 }}
               />
             ))}
           </div>
 
+          {/* Static grid */}
           <div
-            className="absolute inset-0 pointer-events-none opacity-30"
+            className="absolute inset-0 pointer-events-none opacity-25"
             style={{
               backgroundImage:
                 'linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)',
@@ -428,40 +438,24 @@ export function CrashGame({
             }}
           />
 
-          <svg
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-          >
-            <defs>
-              <linearGradient id="trailGrad" x1="0" y1="1" x2="1" y2="0">
-                <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.9" />
-                <stop offset="100%" stopColor="#fb923c" stopOpacity="0.15" />
-              </linearGradient>
-            </defs>
-            {round && round.status !== 'WAITING' && (
-              <>
-                <path
-                  d={`M 5 88 Q ${5 + flightProgress * 40} ${88 - flightProgress * 25}, ${
-                    planeLeftPct
-                  } ${100 - planeBottomPct}`}
-                  fill="none"
-                  stroke="url(#trailGrad)"
-                  strokeWidth="0.9"
-                  strokeDasharray="2 1.5"
-                  vectorEffect="non-scaling-stroke"
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M 5 88 Q ${5 + flightProgress * 40} ${88 - flightProgress * 25}, ${
-                    planeLeftPct
-                  } ${100 - planeBottomPct} L ${planeLeftPct} 100 L 5 100 Z`}
-                  fill="rgba(244,63,94,0.10)"
-                />
-              </>
-            )}
-          </svg>
+          {/* Simple CSS trail */}
+          {round && round.status !== 'WAITING' && (
+            <div
+              className="absolute z-20 pointer-events-none"
+              style={{
+                left: '5%',
+                bottom: '12%',
+                width: `${Math.max(4, flightProgress * 75)}%`,
+                height: '3px',
+                background: 'linear-gradient(90deg, rgba(244,63,94,0.85), rgba(251,146,60,0.05))',
+                transform: `rotate(-${flightProgress * 22}deg)`,
+                transformOrigin: 'left center',
+                borderRadius: '9999px',
+              }}
+            />
+          )}
 
+          {/* Plane */}
           {round && round.status !== 'WAITING' && (
             <div
               className="absolute z-30"
@@ -471,46 +465,28 @@ export function CrashGame({
                 transform: `translate(-50%, 50%) rotate(${planeRotate}deg)`,
               }}
             >
-              <div
-                className={`relative ${
-                  round.status === 'CRASHED' && justCrashed ? 'animate-pulse' : ''
+              <svg
+                viewBox="0 0 64 48"
+                className={`w-12 h-10 ${
+                  round.status === 'CRASHED' ? 'opacity-80' : ''
                 }`}
               >
-                <div
-                  className={`absolute inset-0 rounded-full opacity-40 scale-150 ${
-                    round.status === 'CRASHED' ? 'bg-rose-500' : 'bg-orange-400'
-                  }`}
+                <path
+                  d="M4 26 L44 14 L58 8 L52 18 L58 24 L44 24 L22 36 L16 34 L22 26 Z"
+                  fill={round.status === 'CRASHED' ? '#fca5a5' : '#ffffff'}
+                  stroke={round.status === 'CRASHED' ? '#f43f5e' : '#f97316'}
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
                 />
-                <svg
-                  viewBox="0 0 64 48"
-                  className={`w-14 h-11 drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)] ${
-                    round.status === 'CRASHED' ? 'opacity-90' : ''
-                  }`}
-                >
-                  <path
-                    d="M4 26 L44 14 L58 8 L52 18 L58 24 L44 24 L22 36 L16 34 L22 26 Z"
-                    fill={round.status === 'CRASHED' ? '#fca5a5' : '#ffffff'}
-                    stroke={round.status === 'CRASHED' ? '#f43f5e' : '#f97316'}
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
-                  />
-                  <path d="M20 26 L30 22 L28 30 L20 30 Z" fill="#f43f5e" opacity="0.9" />
-                  <circle cx="46" cy="17" r="2" fill="#38bdf8" opacity="0.9" />
-                  <path d="M10 24 L6 16 L14 20 Z" fill="#f43f5e" opacity="0.85" />
-                </svg>
-              </div>
+                <path d="M20 26 L30 22 L28 30 L20 30 Z" fill="#f43f5e" opacity="0.9" />
+                <circle cx="46" cy="17" r="2" fill="#38bdf8" opacity="0.9" />
+              </svg>
             </div>
           )}
 
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             {banner}
           </div>
-
-          {round?.status === 'CRASHED' && justCrashed && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="w-24 h-24 rounded-full border-4 border-rose-500/50 animate-ping" />
-            </div>
-          )}
 
           <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/70 to-transparent pointer-events-none" />
         </div>
@@ -600,7 +576,6 @@ export function CrashGame({
             </div>
           </div>
 
-          {/* Auto cashout preset chips */}
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[9px] font-black uppercase text-slate-400 mr-1">Quick auto:</span>
             {AUTO_PRESETS.map((p) => {
@@ -684,7 +659,6 @@ export function CrashGame({
         </div>
       )}
 
-      {/* CASH OUT CELEBRATION */}
       <CashOutCelebration
         show={!!celebration}
         game="crash"
