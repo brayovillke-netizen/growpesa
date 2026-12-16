@@ -56,7 +56,7 @@ interface CrashGameProps {
 const AUTO_PRESETS = [1.5, 2, 3, 5, 10];
 
 // Static stars — computed once, NEVER regenerated on render
-const STARS = Array.from({ length: 24 }, (_, i) => ({
+const STARS = Array.from({ length: 8 }, (_, i) => ({
   size: (i % 2) + 1,
   left: `${(i * 37) % 100}%`,
   top: `${(i * 53) % 100}%`,
@@ -621,7 +621,7 @@ export function CrashGame({
         <button
           onClick={() => handleCashout(false)}
           disabled={cashingOut}
-          className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black rounded-2xl text-base shadow-lg disabled:opacity-50 flex items-center justify-center gap-2 animate-pulse"
+          className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black rounded-2xl text-base shadow-lg disabled:opacity-50 flex items-center justify-center gap-2"
         >
           <TrendingUp className="w-5 h-5" />
           {cashingOut
